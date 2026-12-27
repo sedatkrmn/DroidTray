@@ -13,7 +13,7 @@ Rekabetçi oyunlarda öldüğünüzde veya tur beklerken elinize telefonunuzu al
 
 * **⚡ Sıfır Gecikme (Zero-Latency WASAPI):** Gelen ses paketleri araya `scrcpy.exe`, FFmpeg veya SDL gibi ağır katmanlar girmeden doğrudan Rust'ın kilitsiz bellek tamponu (`rtrb`) üzerinden Windows ses kartına (**WASAPI — Pro Audio önceliğiyle**) basılır.
 * **🎵 Kayıpsız Orijinal Ses (`raw` PCM):** Telefondaki ses hiçbir sıkıştırmaya uğramadan orijinal **48 kHz / 16-bit stereo** kalitesinde aktarılır.
-* **🪶 Ultra Hafif:** Arka planda yalnızca **~3.4 MB RAM** ve **%0.1 CPU** harcar; oyun içi FPS'inizi kesinlikle etkilemez.
+* **🪶 Ultra Hafif:** Arka planda yalnızca **~1.9 MB RAM** ve **%0CPU** harcar; oyun içi FPS'inizi kesinlikle etkilemez.
 * **🔌 Akıllı USB Keşfi:** Telefon USB kablosuyla takıldığı an otomatik algılar, IP adresini kaydeder, `5555` portunu açar ve *"Cihaz Hazır!"* bildirimi verir.
 * **📊 Sese Duyarlı Canlı İkon:** Bağlantı kurulduğunda sağ alt görev çubuğunda yalnızca telefondan gelen sese tepki veren canlı bir ekolayzıra dönüşür.
 
