@@ -1,0 +1,325 @@
+//! TCP'den ham PCM (48 kHz, stereo, s16le) okur ve WASAPI'ye yazar.
+//!
+//! İki iş parçacığı: "net" (soket -> halka tampon) ve "wasapi" (halka tampon -> hoparlör).
+
+use std::io::Read;
+use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use anyhow::{bail, ensure, Context, Result};
+use rtrb::{Consumer, Producer, RingBuffer};
+use windows::core::{w, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator,
+    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+    AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX,
+    WAVE_FORMAT_PCM,
+};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
+    COINIT_MULTITHREADED,
+};
+use windows::Win32::System::Threading::{
+    AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, CreateEventW,
+    WaitForSingleObject,
+};
+
+use crate::controller::Shared;
+use crate::jitter::{JitterBuffer, CHANNELS, SAMPLE_RATE};
+use crate::system;
+
+/// scrcpy'nin "raw" codec kimliği: ASCII "\0raw".
+const CODEC_RAW: [u8; 4] = *b"\0raw";
+const RING_SAMPLES: usize = SAMPLE_RATE * CHANNELS; // en fazla 1 sn
+
+pub struct AudioSession {
+    stop: Arc<AtomicBool>,
+    socket: TcpStream,
+    threads: Vec<JoinHandle<()>>,
+}
+
+/// scrcpy sunucusuna bağlanır ve ses başlığını doğrular.
+///
+/// `adb forward` sunucu henüz dinlemiyorken de bağlantıyı kabul edip kapatır,
+/// bu yüzden "dummy byte" okunana kadar yeniden denenir.
+pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut stream = loop {
+        ensure!(!cancel.load(Ordering::Relaxed), "iptal edildi");
+        ensure!(Instant::now() < deadline, "ses sunucusu yanıt vermedi");
+        if let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) {
+            s.set_read_timeout(Some(Duration::from_secs(2)))?;
+            let mut dummy = [0u8; 1];
+            if s.read_exact(&mut dummy).is_ok() {
+                break s;
+            }
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+
+    stream.set_read_timeout(Some(Duration::from_secs(6)))?;
+    let mut codec = [0u8; 4];
+    stream
+        .read_exact(&mut codec)
+        .context("ses başlığı okunamadı")?;
+    match codec {
+        CODEC_RAW => Ok(stream),
+        [0, 0, 0, 0] => bail!("telefon sesi yakalayamadı (Android 11'de ekran kilidi açık olmalı)"),
+        other => bail!("beklenmeyen ses başlığı: {other:?}"),
+    }
+}
+
+impl AudioSession {
+    /// `on_end` yalnızca akış kendiliğinden koparsa çağrılır.
+    pub fn start(
+        socket: TcpStream,
+        shared: Arc<Shared>,
+        on_end: impl FnOnce(String) + Send + 'static,
+    ) -> Result<Self> {
+        // Sessizlikte bile örnek gelir; 10 sn veri yoksa bağlantı ölmüştür.
+        socket.set_read_timeout(Some(Duration::from_secs(10)))?;
+        let reader = socket.try_clone()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (producer, consumer) = RingBuffer::new(RING_SAMPLES);
+        let mut session = Self {
+            stop: Arc::clone(&stop),
+            socket,
+            threads: Vec::new(),
+        };
+
+        let render_stop = Arc::clone(&stop);
+        session.threads.push(
+            thread::Builder::new()
+                .name("wasapi".into())
+                .spawn(move || {
+                    render_thread(consumer, &shared, &render_stop);
+                })?,
+        );
+
+        session
+            .threads
+            .push(thread::Builder::new().name("net".into()).spawn(move || {
+                let reason = receive(reader, producer, &stop);
+                if !stop.load(Ordering::Relaxed) {
+                    on_end(reason);
+                }
+            })?);
+
+        Ok(session)
+    }
+}
+
+impl Drop for AudioSession {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        let _ = self.socket.shutdown(Shutdown::Both);
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
+    }
+}
+
+fn receive(mut socket: TcpStream, mut ring: Producer<i16>, stop: &AtomicBool) -> String {
+    let mut buf = [0u8; 4096];
+    let mut filled = 0;
+    const FRAME: usize = CHANNELS * 2;
+
+    while !stop.load(Ordering::Relaxed) {
+        match socket.read(&mut buf[filled..]) {
+            Ok(0) => return "telefon bağlantıyı kapattı".into(),
+            Ok(n) => filled += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return e.to_string(),
+        }
+
+        // TCP kare sınırlarını korumaz: yarım kalan kareyi sonraki okumaya sakla.
+        let whole = filled / FRAME * FRAME;
+        // Tampon doluysa fazlası atılır; kare hizası bozulmaz.
+        let samples = (whole / 2).min(ring.slots() / CHANNELS * CHANNELS);
+        for pair in buf[..samples * 2].chunks_exact(2) {
+            let _ = ring.push(i16::from_le_bytes([pair[0], pair[1]]));
+        }
+        buf.copy_within(whole..filled, 0);
+        filled -= whole;
+    }
+    "durduruldu".into()
+}
+
+fn render_thread(mut ring: Consumer<i16>, shared: &Shared, stop: &AtomicBool) {
+    // SAFETY: COM bu iş parçacığında açılıp aynı iş parçacığında kapatılıyor;
+    // tüm COM nesneleri play() içinde yaşayıp CoUninitialize'dan önce bırakılıyor.
+    unsafe {
+        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+            system::log("COM başlatılamadı");
+            return;
+        }
+        let mut task = 0u32;
+        let mmcss = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task);
+        let mut jitter = JitterBuffer::new(shared.buffer());
+
+        // Aygıt değişirse (kulaklık takma vb.) akış yeniden açılır.
+        while !stop.load(Ordering::Relaxed) {
+            if let Err(e) = play(&mut ring, &mut jitter, shared, stop) {
+                system::log(&format!("WASAPI: {e:#}"));
+                thread::sleep(Duration::from_millis(500));
+            }
+        }
+
+        if let Ok(h) = mmcss {
+            let _ = AvRevertMmThreadCharacteristics(h);
+        }
+        CoUninitialize();
+    }
+}
+
+/// Bu RMS'in (0.0..1.0, yaklaşık -54 dBFS) altı sessizlik sayılır.
+const SILENCE_RMS: f32 = 0.002;
+
+/// Bloğun RMS şiddetini ekolayzır seviyesine (0..=255) çevirir. Kısık ve orta
+/// sesler de görünsün diye yükseltip karekökle sıkıştırır.
+fn level_of(samples: &[i16]) -> u8 {
+    let sum: u64 = samples
+        .iter()
+        .map(|&s| u64::from(s.unsigned_abs()).pow(2))
+        .sum();
+    let rms = (sum as f32 / samples.len().max(1) as f32).sqrt() / 32768.0;
+    if rms < SILENCE_RMS {
+        return 0;
+    }
+    let boosted = (rms * 6.0).sqrt().min(1.0);
+    (boosted * 255.0).round() as u8
+}
+
+struct Event(HANDLE);
+
+impl Drop for Event {
+    fn drop(&mut self) {
+        // SAFETY: tanıtıcı CreateEventW'den geldi ve yalnızca burada kapatılır.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+unsafe fn default_device_id(devices: &IMMDeviceEnumerator) -> Result<String> {
+    let raw: PWSTR = devices
+        .GetDefaultAudioEndpoint(eRender, eConsole)?
+        .GetId()?;
+    let id = raw.to_string();
+    CoTaskMemFree(Some(raw.0 as *const _));
+    Ok(id?)
+}
+
+/// Varsayılan çıkış aygıtı değişene ya da durdurulana kadar çalar.
+unsafe fn play(
+    ring: &mut Consumer<i16>,
+    jitter: &mut JitterBuffer,
+    shared: &Shared,
+    stop: &AtomicBool,
+) -> Result<()> {
+    let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+    let device_id = default_device_id(&devices)?;
+    let device = devices.GetDefaultAudioEndpoint(eRender, eConsole)?;
+    let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+
+    let block = (CHANNELS * 2) as u16;
+    let format = WAVEFORMATEX {
+        wFormatTag: WAVE_FORMAT_PCM as u16,
+        nChannels: CHANNELS as u16,
+        nSamplesPerSec: SAMPLE_RATE as u32,
+        nAvgBytesPerSec: SAMPLE_RATE as u32 * u32::from(block),
+        nBlockAlign: block,
+        wBitsPerSample: 16,
+        cbSize: 0,
+    };
+    // AUTOCONVERTPCM: aygıt 44,1 kHz / float olsa bile dönüşümü Windows yapar.
+    client.Initialize(
+        AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+            | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+            | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        0, // en küçük paylaşımlı mod tamponu
+        0,
+        &format,
+        None,
+    )?;
+
+    let event = Event(CreateEventW(None, false, false, None)?);
+    client.SetEventHandle(event.0)?;
+    let size = client.GetBufferSize()?;
+    let render: IAudioRenderClient = client.GetService()?;
+    client.Start()?;
+
+    let mut checked = Instant::now();
+    while !stop.load(Ordering::Relaxed) {
+        WaitForSingleObject(event.0, 200);
+        let frames = size - client.GetCurrentPadding()?;
+        if frames > 0 {
+            let data = render.GetBuffer(frames)?;
+            // SAFETY: WASAPI, istenen biçimde `frames` karelik yazılabilir alan verir.
+            let out =
+                std::slice::from_raw_parts_mut(data.cast::<i16>(), frames as usize * CHANNELS);
+            jitter.set_mode(shared.buffer());
+            jitter.render(ring, out);
+            shared.report_level(level_of(out));
+            render.ReleaseBuffer(frames, 0)?;
+        }
+        if checked.elapsed() >= Duration::from_secs(1) {
+            checked = Instant::now();
+            if default_device_id(&devices)? != device_id {
+                break;
+            }
+        }
+    }
+    client.Stop()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    use std::net::TcpListener;
+
+    /// scrcpy sunucusunu taklit eder. İlk bağlantı, adb forward'un sunucu
+    /// hazır değilken yaptığı gibi hemen kapatılır.
+    fn fake_server(header: [u8; 4]) -> SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            drop(listener.accept().unwrap());
+            let (mut s, _) = listener.accept().unwrap();
+            s.write_all(&[0]).unwrap();
+            s.write_all(&header).unwrap();
+            s.write_all(&[1, 0, 2, 0]).unwrap();
+        });
+        addr
+    }
+
+    #[test]
+    fn handshake_retries_and_leaves_pcm_in_stream() {
+        let mut s = handshake(fake_server(CODEC_RAW), &AtomicBool::new(false)).unwrap();
+        let mut pcm = [0u8; 4];
+        s.read_exact(&mut pcm).unwrap();
+        assert_eq!(pcm, [1, 0, 2, 0]);
+    }
+
+    #[test]
+    fn quiet_sound_is_boosted_and_silence_is_zero() {
+        assert_eq!(level_of(&[]), 0);
+        assert_eq!(level_of(&[0; 960]), 0);
+        assert_eq!(level_of(&[60; 960]), 0); // rms 0.0018
+        assert_eq!(level_of(&[328; 960]), 62); // -40 dBFS -> %25
+        assert_eq!(level_of(&[3277; 960]), 198); // -20 dBFS -> %77
+        assert_eq!(level_of(&[i16::MIN; 960]), 255);
+    }
+
+    #[test]
+    fn handshake_reports_capture_failure() {
+        assert!(handshake(fake_server([0; 4]), &AtomicBool::new(false)).is_err());
+    }
+}
