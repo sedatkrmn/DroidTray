@@ -150,8 +150,10 @@ impl Shared {
 
     pub fn buffer(&self) -> BufferMode {
         match self.buffer.load(Ordering::Relaxed) {
-            1 => BufferMode::Low,
-            2 => BufferMode::Balanced,
+            1 => BufferMode::Ultra,
+            2 => BufferMode::Low,
+            3 => BufferMode::Balanced,
+            4 => BufferMode::High,
             _ => BufferMode::Auto,
         }
     }

@@ -64,10 +64,8 @@ pub struct Tray {
     icon: TrayIcon,
     state: UiState,
     volume: u8,
-    /// Bu üzerine gelişte ses değiştirildi: Windows ipucu gizli, bilgi OSD'de.
-    adjusted: bool,
     ip: MenuItem,
-    buffers: [CheckMenuItem; 3],
+    buffers: [CheckMenuItem; 5],
     auto_connect: CheckMenuItem,
     autostart: CheckMenuItem,
     quit: MenuItem,
@@ -76,14 +74,19 @@ pub struct Tray {
     animation: Option<Animation>,
 }
 
-fn buffer_modes() -> [(BufferMode, &'static str); 3] {
+fn buffer_modes() -> [(BufferMode, &'static str); 5] {
     [
         (
             BufferMode::Auto,
             t("Orijinal (Otomatik)", "Original (Automatic)"),
         ),
+        (
+            BufferMode::Ultra,
+            t("Ultra Düşük (10ms)", "Ultra Low (10ms)"),
+        ),
         (BufferMode::Low, t("Düşük (20ms)", "Low (20ms)")),
         (BufferMode::Balanced, t("Dengeli (35ms)", "Balanced (35ms)")),
+        (BufferMode::High, t("Yüksek (50ms)", "High (50ms)")),
     ]
 }
 
@@ -98,8 +101,21 @@ impl Tray {
                     let (x, y) = (rect.position.x as i32, rect.position.y as i32);
                     let (w, h) = (rect.size.width as i32, rect.size.height as i32);
                     wheel::arm((x, y, x + w, y + h), waker);
+                    // Kutu zaten açıkken her harekette döngüyü uyandırma.
+                    if !osd::visible() && !osd::blocked() {
+                        let _ = click_tx.send(e);
+                        waker.wake();
+                    }
                 }
-                TrayIconEvent::Leave { .. } => wheel::disarm(),
+                TrayIconEvent::Leave { .. } => {
+                    wheel::disarm();
+                    osd::hide();
+                }
+                // Menü, döngü uyanmadan açılır: kutuyu hemen burada kapat.
+                TrayIconEvent::Click {
+                    button: MouseButton::Right,
+                    ..
+                } => osd::block(),
                 TrayIconEvent::Click { .. } => {
                     let _ = click_tx.send(e);
                     waker.wake();
@@ -150,7 +166,6 @@ impl Tray {
         };
         let icon = TrayIconBuilder::new()
             .with_icon(draw(Paint::Solid(color(state.status)), &FULL)?)
-            .with_tooltip(tooltip(&state, cfg.volume))
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()?;
@@ -159,7 +174,6 @@ impl Tray {
             icon,
             state,
             volume: cfg.volume,
-            adjusted: false,
             ip,
             buffers,
             auto_connect,
@@ -175,32 +189,35 @@ impl Tray {
         self.ip.set_text(ip_label(state.ip.map(|i| i.to_string())));
         self.state = state;
         self.refresh();
+        // Kutu açıksa (ör. sol tıkla bağlanırken) metni de yenile.
+        if osd::visible() {
+            self.show_osd(self.state.status == Status::Streaming);
+        }
     }
 
-    /// Orta tık ve tekerlek: geri bildirim yalnızca koyu OSD kutusunda.
+    /// Orta tık ve tekerlek: ortak bilgi kutusunu günceller.
     pub fn set_volume(&mut self, volume: u8) {
         let mute_changed = (self.volume == 0) != (volume == 0);
         self.volume = volume;
-        self.adjusted = true;
-        // Önce standart ipucunu boşalt, sonra kutuyu onun üstüne aç.
         if mute_changed {
             self.refresh();
-        } else {
-            self.update_tooltip();
         }
-        osd::show(&osd_text(&self.state, volume));
+        // Bağlı değilken de yeni yüzde görünsün.
+        self.show_osd(true);
     }
 
-    /// Ses ayarlanırken ipucu boştur (Windows baloncuk göstermez); imleç
-    /// simgeden ayrılınca güncel metin geri yazılır.
-    fn update_tooltip(&self) {
-        let text = (!self.adjusted).then(|| tooltip(&self.state, self.volume));
-        let _ = self.icon.set_tooltip(text);
+    /// Üzerine gelme, orta tık ve tekerlek için tek gösterim yolu.
+    fn show_osd(&self, with_volume: bool) {
+        let text = if with_volume {
+            volume_text(&self.state, self.volume)
+        } else {
+            status_text(&self.state)
+        };
+        osd::show(&text);
     }
 
-    /// İpucunu, sabit simgeyi ve animasyon zamanlayıcısını duruma göre ayarlar.
+    /// Sabit simgeyi ve animasyon zamanlayıcısını duruma göre ayarlar.
     fn refresh(&mut self) {
-        self.update_tooltip();
         let live = self.state.status == Status::Streaming && self.volume > 0;
         if !live {
             self.animation = None;
@@ -253,27 +270,21 @@ impl Tray {
         if steps != 0 {
             actions.push(Action::Scroll(steps));
         }
-        if wheel::take_hover_ended() && self.adjusted {
-            self.adjusted = false;
-            self.update_tooltip();
-        }
         while let Ok(event) = self.clicks.try_recv() {
-            if let TrayIconEvent::Click {
-                button,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                match button {
-                    MouseButton::Left => {
-                        // Aç/kapa sonrası durum ipucu yeniden görünsün.
-                        self.adjusted = false;
-                        self.update_tooltip();
-                        actions.push(Action::Toggle);
-                    }
+            match event {
+                TrayIconEvent::Enter { .. } | TrayIconEvent::Move { .. } if wheel::hovering() => {
+                    self.show_osd(self.state.status == Status::Streaming);
+                }
+                TrayIconEvent::Click {
+                    button,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } => match button {
+                    MouseButton::Left => actions.push(Action::Toggle),
                     MouseButton::Middle => actions.push(Action::ToggleMute),
                     MouseButton::Right => {}
-                }
+                },
+                _ => {}
             }
         }
         while let Ok(event) = self.menu_events.try_recv() {
@@ -308,20 +319,8 @@ fn color(status: Status) -> [u8; 3] {
     }
 }
 
-/// Üzerine gelince görünen standart Windows ipucu.
-fn tooltip(state: &UiState, volume: u8) -> String {
-    let base = status_text(state);
-    if state.status != Status::Streaming || volume == 100 {
-        base
-    } else if volume == 0 {
-        format!("{base} — {} ({})", t("Sessiz", "Muted"), i18n::percent(0))
-    } else {
-        format!("{base} — {} {}", t("Ses", "Volume"), i18n::percent(volume))
-    }
-}
-
 /// "<CİHAZ_ADI> bağlandı — Ses %0 (Sessiz)"
-fn osd_text(state: &UiState, volume: u8) -> String {
+fn volume_text(state: &UiState, volume: u8) -> String {
     let mut text = format!(
         "{} — {} {}",
         status_text(state),

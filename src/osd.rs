@@ -1,56 +1,92 @@
-//! Ses geri bildirimi (orta tık ve tekerlek): imlecin üstünde, görev çubuğunun hemen yukarısında
-//! kısa süre görünen koyu bilgi kutusu.
+//! Uygulamanın TEK bilgi kutusu: üzerine gelme, orta tık ve tekerlek aynı
+//! `show` işlevini kullanır. Windows'un ipucu ve bildirimi kullanılmaz.
 //!
-//! Standart tepsi ipucu bu sırada boşaltılır; tek görünen kutu budur.
-//! Pencere yalnızca gösterilirken var olur; odak almaz ve tıklamaları geçirir.
-//! Her şey ana (arayüz) iş parçacığında çalışır.
+//! Katmanlı pencere piksel piksel çizilir; yuvarlak köşe ve 1 px kenarlık
+//! Windows 10 ve 11'de aynı görünür. Pencere yalnızca gösterilirken var olur,
+//! odak almaz ve tıklamaları geçirir. Her şey ana iş parçacığında çalışır.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
 use windows::core::{w, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateFontW, CreateSolidBrush, DeleteObject, DrawTextW, EndPaint, FillRect, GetDC,
-    GetMonitorInfoW, InvalidateRect, MonitorFromPoint, ReleaseDC, SelectObject, SetBkMode,
-    SetTextColor, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DT_CALCRECT, DT_CENTER,
-    DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HFONT, MONITORINFO, MONITOR_DEFAULTTONEAREST,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, TRANSPARENT,
+    CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DeleteDC, DeleteObject,
+    DrawTextW, FillRect, GdiFlush, GetMonitorInfoW, GetTextFaceW, MonitorFromPoint, SelectObject,
+    SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
+    BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS,
+    DT_CALCRECT, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, HFONT, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, IsWindowVisible,
-    KillTimer, RegisterClassW, SetLayeredWindowAttributes, SetTimer, SetWindowPos, HWND_TOPMOST,
-    LWA_ALPHA, SWP_NOACTIVATE, SWP_SHOWWINDOW, WM_DESTROY, WM_PAINT, WM_TIMER, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, RegisterClassW, SetWindowPos,
+    UpdateLayeredWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    ULW_ALPHA, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 
-const DURATION_MS: u32 = 1200;
-const TIMER_ID: usize = 1;
+// 96 DPI ölçüleri.
+const HEIGHT: i32 = 32;
+const PADDING: i32 = 14;
+const RADIUS: i32 = 9;
+const MARGIN: i32 = 12;
+/// 9,5 punto (ondalık olarak saklanır).
+const FONT_TENTH_POINTS: i32 = 95;
+/// Gri tonlar: #2B2B2B zemin, #383838 kenarlık.
+const BACKGROUND: u8 = 0x2B;
+const BORDER: u8 = 0x38;
+
 const CLASS: PCWSTR = w!("WaveTrayOsd");
-// COLORREF düzeni 0x00BBGGRR.
-const BACKGROUND: COLORREF = COLORREF(0x002C_2C2C);
-const FOREGROUND: COLORREF = COLORREF(0x00FF_FFFF);
 
 thread_local! {
     static WINDOW: Cell<Option<HWND>> = const { Cell::new(None) };
-    static TEXT: RefCell<Vec<u16>> = const { RefCell::new(Vec::new()) };
+    static BLOCKED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Kutuyu gösterir (açıksa metni yeniler) ve 1,2 sn sayacını baştan başlatır.
+pub fn visible() -> bool {
+    WINDOW.get().is_some()
+}
+
+pub fn blocked() -> bool {
+    BLOCKED.get()
+}
+
+/// Sağ tık menüsü açılırken: kutuyu kapat ve imleç ayrılana kadar açma.
+pub fn block() {
+    BLOCKED.set(true);
+    destroy();
+}
+
+/// İmleç simgeden ayrıldı.
+pub fn hide() {
+    BLOCKED.set(false);
+    destroy();
+}
+
+fn destroy() {
+    if let Some(window) = WINDOW.take() {
+        // SAFETY: pencere bu iş parçacığında oluşturuldu.
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
+    }
+}
+
+/// Kutuyu verilen metinle gösterir; açıksa yerinde günceller.
 pub fn show(text: &str) {
-    TEXT.with_borrow_mut(|t| *t = text.encode_utf16().collect());
-    // SAFETY: pencere bu iş parçacığında oluşturulup burada yönetiliyor.
+    if blocked() {
+        return;
+    }
+    let mut text: Vec<u16> = text.encode_utf16().collect();
+    // SAFETY: tüm GDI nesneleri bu çağrı içinde oluşturulup bırakılıyor.
     unsafe {
         let Some(window) = WINDOW.get().or_else(|| create()) else {
             return;
         };
-        place(window);
-        let _ = InvalidateRect(Some(window), None, true);
-        SetTimer(Some(window), TIMER_ID, DURATION_MS, None);
+        if render(window, &mut text).is_none() {
+            destroy();
+        }
     }
 }
 
@@ -78,144 +114,231 @@ unsafe fn create() -> Option<HWND> {
         None,
     )
     .ok()?;
-    let _ = SetLayeredWindowAttributes(window, COLORREF(0), 245, LWA_ALPHA);
-    // Windows 11'de yuvarlak köşe; eski sürümlerde yok sayılır.
-    let corner = DWMWCP_ROUND;
-    let _ = DwmSetWindowAttribute(
+
+    // Ölçek imlecin ekranına göre olsun diye pencereyi önce oraya taşı.
+    let area = work_area(cursor());
+    let _ = SetWindowPos(
         window,
-        DWMWA_WINDOW_CORNER_PREFERENCE,
-        std::ptr::from_ref(&corner).cast(),
-        size_of_val(&corner) as u32,
+        Some(HWND_TOPMOST),
+        area.left,
+        area.top,
+        0,
+        0,
+        SWP_NOACTIVATE,
     );
     WINDOW.set(Some(window));
     Some(window)
 }
 
-unsafe fn font(window: HWND) -> HFONT {
-    let height = -scaled(window, 14);
-    CreateFontW(
-        height,
-        0,
-        0,
-        0,
-        400,
-        0,
-        0,
-        0,
-        DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS,
-        CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY,
-        0,
-        w!("Segoe UI"),
-    )
+unsafe fn cursor() -> POINT {
+    let mut point = POINT::default();
+    let _ = GetCursorPos(&mut point);
+    point
 }
 
-/// 96 DPI'daki pikseli pencerenin ölçeğine çevirir.
-unsafe fn scaled(window: HWND, value: i32) -> i32 {
-    value * GetDpiForWindow(window).max(96) as i32 / 96
-}
-
-/// Metne göre boyutlandırır; imlecin hizasında, çalışma alanının altına koyar.
-unsafe fn place(window: HWND) {
-    let mut cursor = POINT::default();
-    let _ = GetCursorPos(&mut cursor);
+unsafe fn work_area(at: POINT) -> RECT {
     let mut monitor = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    let _ = GetMonitorInfoW(
-        MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST),
-        &mut monitor,
-    );
-    let area = monitor.rcWork;
-
-    // Ölçek imlecin ekranına göre olsun diye yeni pencereyi önce oraya taşı.
-    // Açık kutuya dokunma: her tekerlek çentiğinde titrer.
-    if !IsWindowVisible(window).as_bool() {
-        let _ = SetWindowPos(
-            window,
-            Some(HWND_TOPMOST),
-            area.left,
-            area.top,
-            0,
-            0,
-            SWP_NOACTIVATE,
-        );
-    }
-    let mut size = RECT::default();
-    let dc = GetDC(Some(window));
-    let font = font(window);
-    let old = SelectObject(dc, font.into());
-    TEXT.with_borrow_mut(|text| {
-        DrawTextW(
-            dc,
-            text,
-            &mut size,
-            DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
-        );
-    });
-    SelectObject(dc, old);
-    let _ = DeleteObject(font.into());
-    ReleaseDC(Some(window), dc);
-
-    let width = size.right - size.left + scaled(window, 32);
-    let height = size.bottom - size.top + scaled(window, 20);
-    let margin = scaled(window, 12);
-    let max_x = (area.right - width - margin).max(area.left + margin);
-    let x = (cursor.x - width / 2).clamp(area.left + margin, max_x);
-    // Görev çubuğu üstteyse kutu üstte, değilse altta.
-    let y = if cursor.y < area.top {
-        area.top + margin
-    } else {
-        area.bottom - height - margin
-    };
-    let _ = SetWindowPos(
-        window,
-        Some(HWND_TOPMOST),
-        x,
-        y,
-        width,
-        height,
-        SWP_NOACTIVATE | SWP_SHOWWINDOW,
-    );
+    let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut monitor);
+    monitor.rcWork
 }
 
-unsafe fn paint(window: HWND) {
-    let mut ps = PAINTSTRUCT::default();
-    let dc = BeginPaint(window, &mut ps);
-    let mut rect = RECT::default();
-    let _ = GetClientRect(window, &mut rect);
-    let brush = CreateSolidBrush(BACKGROUND);
-    FillRect(dc, &rect, brush);
-    let _ = DeleteObject(brush.into());
+/// Windows 11'de "Segoe UI Variable Text", yoksa "Segoe UI".
+unsafe fn font(dc: HDC, dpi: i32) -> HFONT {
+    let make = |face: PCWSTR| {
+        CreateFontW(
+            -((FONT_TENTH_POINTS * dpi + 360) / 720),
+            0,
+            0,
+            0,
+            400, // FW_NORMAL
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            0,
+            face,
+        )
+    };
+    let variable = make(w!("Segoe UI Variable Text"));
+    let old = SelectObject(dc, variable.into());
+    let mut face = [0u16; 32];
+    GetTextFaceW(dc, Some(&mut face));
+    SelectObject(dc, old);
+    // GDI olmayan yazı tipi yerine sessizce başkasını seçer: adı doğrula.
+    if String::from_utf16_lossy(&face).starts_with("Segoe UI Variable") {
+        variable
+    } else {
+        let _ = DeleteObject(variable.into());
+        make(w!("Segoe UI"))
+    }
+}
 
-    let font = font(window);
-    let old = SelectObject(dc, font.into());
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, FOREGROUND);
-    TEXT.with_borrow_mut(|text| {
+/// (x, y) pikselinin yuvarlak köşeli kutudaki gri tonu, saydamlığı ve metin
+/// içeren iç bölgede olup olmadığı.
+fn shade(x: i32, y: i32, width: i32, height: i32, radius: i32, border: i32) -> (u8, u8, bool) {
+    let (half_w, half_h, r) = (width as f32 / 2.0, height as f32 / 2.0, radius as f32);
+    let qx = (x as f32 + 0.5 - half_w).abs() - (half_w - r);
+    let qy = (y as f32 + 0.5 - half_h).abs() - (half_h - r);
+    // Kenara işaretli uzaklık (negatif: içeride).
+    let distance = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
+    let outer = (0.5 - distance).clamp(0.0, 1.0);
+    let inner = (0.5 - (distance + border as f32)).clamp(0.0, 1.0);
+    let mix = if outer > 0.0 { inner / outer } else { 0.0 };
+    let gray = f32::from(BORDER) + (f32::from(BACKGROUND) - f32::from(BORDER)) * mix;
+    (
+        gray.round() as u8,
+        (outer * 255.0).round() as u8,
+        inner >= 1.0,
+    )
+}
+
+unsafe fn render(window: HWND, text: &mut [u16]) -> Option<()> {
+    let dpi = GetDpiForWindow(window).max(96) as i32;
+    let scaled = |v: i32| (v * dpi + 48) / 96;
+
+    let dc = CreateCompatibleDC(None);
+    let font = font(dc, dpi);
+    let old_font = SelectObject(dc, font.into());
+    let mut measured = RECT::default();
+    DrawTextW(
+        dc,
+        text,
+        &mut measured,
+        DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX,
+    );
+    let width = measured.right - measured.left + 2 * scaled(PADDING);
+    let height = scaled(HEIGHT);
+
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height, // üstten alta
+            biPlanes: 1,
+            biBitCount: 32,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok();
+    let result = bitmap.and_then(|bitmap| {
+        let old_bitmap = SelectObject(dc, bitmap.into());
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        let gray = u32::from(BACKGROUND);
+        let brush = CreateSolidBrush(COLORREF(gray * 0x01_0101));
+        FillRect(dc, &rect, brush);
+        let _ = DeleteObject(brush.into());
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, COLORREF(0x00FF_FFFF));
         DrawTextW(
             dc,
             text,
             &mut rect,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
         );
+        let _ = GdiFlush();
+
+        // SAFETY: DIB tam olarak width * height adet 32 bit pikseldir (BGRA).
+        let pixels =
+            std::slice::from_raw_parts_mut(bits.cast::<u8>(), (width * height * 4) as usize);
+        for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+            let (x, y) = (i as i32 % width, i as i32 / width);
+            let (tone, alpha, interior) =
+                shade(x, y, width, height, scaled(RADIUS), scaled(1).max(1));
+            if interior {
+                pixel[3] = 255; // metin ve zemin aynen kalır
+            } else {
+                // Katmanlı pencere önceden çarpılmış alfa ister.
+                let value = (u16::from(tone) * u16::from(alpha) / 255) as u8;
+                pixel.copy_from_slice(&[value, value, value, alpha]);
+            }
+        }
+
+        let shown = present(window, dc, width, height, scaled(MARGIN));
+        SelectObject(dc, old_bitmap);
+        let _ = DeleteObject(bitmap.into());
+        shown
     });
-    SelectObject(dc, old);
+    SelectObject(dc, old_font);
     let _ = DeleteObject(font.into());
-    let _ = EndPaint(window, &ps);
+    let _ = DeleteDC(dc);
+    result
+}
+
+/// İmlecin hizasında, görev çubuğunun (ya da taşma panelindeki simgenin) üstünde.
+unsafe fn present(window: HWND, dc: HDC, width: i32, height: i32, margin: i32) -> Option<()> {
+    let cursor = cursor();
+    let area = work_area(cursor);
+    let max_x = (area.right - width - margin).max(area.left + margin);
+    let x = (cursor.x - width / 2).clamp(area.left + margin, max_x);
+    let y = if cursor.y < area.top {
+        area.top + margin // görev çubuğu üstte
+    } else {
+        (area.bottom - height - margin).min(cursor.y - height - margin - margin / 2)
+    };
+
+    let position = POINT { x, y };
+    let size = SIZE {
+        cx: width,
+        cy: height,
+    };
+    let origin = POINT::default();
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: AC_SRC_ALPHA as u8,
+    };
+    UpdateLayeredWindow(
+        window,
+        None,
+        Some(&position),
+        Some(&size),
+        Some(dc),
+        Some(&origin),
+        COLORREF(0),
+        Some(&blend),
+        ULW_ALPHA,
+    )
+    .ok()?;
+    let _ = SetWindowPos(
+        window,
+        Some(HWND_TOPMOST),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+    );
+    Some(())
 }
 
 unsafe extern "system" fn wndproc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    match msg {
-        WM_PAINT => paint(window),
-        WM_TIMER => {
-            let _ = KillTimer(Some(window), TIMER_ID);
-            let _ = DestroyWindow(window);
-        }
-        WM_DESTROY => WINDOW.set(None),
-        _ => return DefWindowProcW(window, msg, wp, lp),
+    DefWindowProcW(window, msg, wp, lp)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corners_transparent_border_and_fill() {
+        let at = |x, y| shade(x, y, 200, 32, 9, 1);
+        assert_eq!(at(0, 0).1, 0, "köşe şeffaf");
+        assert_eq!(at(100, 0), (BORDER, 255, false));
+        assert_eq!(at(0, 16), (BORDER, 255, false));
+        assert_eq!(at(100, 16), (BACKGROUND, 255, true));
     }
-    LRESULT(0)
 }

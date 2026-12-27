@@ -193,22 +193,26 @@ fn render_thread(mut ring: Consumer<i16>, shared: &Shared, stop: &AtomicBool) {
     }
 }
 
-/// Bu RMS'in (0.0..1.0, yaklaşık -54 dBFS) altı sessizlik sayılır.
-const SILENCE_RMS: f32 = 0.002;
+/// Bu RMS ve altı (0.0..1.0; yaklaşık -72 dBFS) sessizlik sayılır.
+const SILENCE_RMS: f32 = 0.00025;
+/// Çubukların dB ölçeğinin alt ucu; üst ucu 0 dBFS.
+const FLOOR_DB: f32 = -65.0;
+/// Duyulan en kısık seste bile dalga görünsün diye en düşük seviye.
+const MIN_LEVEL: f32 = 128.0;
 
-/// Bloğun RMS şiddetini ekolayzır seviyesine (0..=255) çevirir. Kısık ve orta
-/// sesler de görünsün diye yükseltip karekökle sıkıştırır.
+/// Bloğun RMS şiddetini dB ölçeğinde ekolayzır seviyesine çevirir:
+/// 0 = sessizlik, aksi halde MIN_LEVEL..=255.
 fn level_of(samples: &[i16]) -> u8 {
     let sum: u64 = samples
         .iter()
         .map(|&s| u64::from(s.unsigned_abs()).pow(2))
         .sum();
     let rms = (sum as f32 / samples.len().max(1) as f32).sqrt() / 32768.0;
-    if rms < SILENCE_RMS {
+    if rms <= SILENCE_RMS {
         return 0;
     }
-    let boosted = (rms * 6.0).sqrt().min(1.0);
-    (boosted * 255.0).round() as u8
+    let position = (1.0 - 20.0 * rms.log10() / FLOOR_DB).clamp(0.0, 1.0);
+    (MIN_LEVEL + (255.0 - MIN_LEVEL) * position).round() as u8
 }
 
 /// Yazılım ses seviyesi. %100'de örneklere hiç dokunulmaz (bit düzeyinde aynı).
@@ -340,12 +344,13 @@ mod tests {
     }
 
     #[test]
-    fn quiet_sound_is_boosted_and_silence_is_zero() {
+    fn very_quiet_sound_animates_and_silence_is_zero() {
         assert_eq!(level_of(&[]), 0);
         assert_eq!(level_of(&[0; 960]), 0);
-        assert_eq!(level_of(&[60; 960]), 0); // rms 0.0018
-        assert_eq!(level_of(&[328; 960]), 62); // -40 dBFS -> %25
-        assert_eq!(level_of(&[3277; 960]), 198); // -20 dBFS -> %77
+        assert_eq!(level_of(&[8; 960]), 0); // -72,2 dBFS
+        assert_eq!(level_of(&[9; 960]), 128); // -71,2 dBFS: ölçeğin altı
+        assert_eq!(level_of(&[328; 960]), 177); // -40 dBFS
+        assert_eq!(level_of(&[3277; 960]), 216); // -20 dBFS
         assert_eq!(level_of(&[i16::MIN; 960]), 255);
     }
 

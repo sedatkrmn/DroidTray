@@ -226,7 +226,7 @@ fn slot_of_antenna(picks: &[usize]) -> u32 {
 /// Dalga sırasında bir çubuğun inebileceği en düşük yükseklik (kafa tanınsın).
 const FLOOR: f32 = 55.0;
 const GAIN: [f32; 4] = [0.75, 1.0, 0.85, 0.65];
-const WAVE: [f32; 4] = [1.0, 0.82, 0.68, 0.88];
+const WAVE: [f32; 4] = [1.0, 0.6, 0.3, 0.75];
 
 /// Gerçek ses seviyesinden çubuk yükseklikleri üretir. Rastgelelik yoktur.
 #[derive(Default)]
@@ -309,6 +309,16 @@ mod tests {
             assert_eq!(top(&full), top(&low));
             assert_ne!(full, low);
         }
+    }
+
+    #[test]
+    fn quietest_level_still_moves_at_tray_size() {
+        let mut eq = Equalizer::default();
+        let frames: Vec<_> = (0..8)
+            .filter_map(|_| eq.push(128).flatten())
+            .map(|h| render(16, Paint::Rainbow, &h))
+            .collect();
+        assert!(frames.windows(2).skip(2).all(|w| w[0] != w[1]));
     }
 
     #[test]

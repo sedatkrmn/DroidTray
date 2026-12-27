@@ -10,10 +10,11 @@ use std::cell::Cell;
 use windows::Win32::Foundation::{LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK, MSLLHOOKSTRUCT, WH_MOUSE_LL,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    CallNextHookEx, GetCursorPos, SetWindowsHookExW, UnhookWindowsHookEx, HHOOK, MSLLHOOKSTRUCT,
+    WH_MOUSE_LL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
 };
 
+use crate::osd;
 use crate::usb_watcher::Waker;
 
 /// Bir tekerlek çentiği (WHEEL_DELTA). Dokunmatik yüzeyler daha küçük parçalar yollar.
@@ -27,7 +28,6 @@ thread_local! {
     static AREA: Cell<Area> = const { Cell::new((0, 0, 0, 0)) };
     static WAKER: Cell<Option<Waker>> = const { Cell::new(None) };
     static DELTA: Cell<i32> = const { Cell::new(0) };
-    static ENDED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn contains(area: Area, p: POINT) -> bool {
@@ -56,11 +56,16 @@ pub fn disarm() {
             let _ = UnhookWindowsHookEx(handle);
         }
         DELTA.set(0);
-        ENDED.set(true);
-        if let Some(w) = WAKER.get() {
-            w.wake();
-        }
+        osd::hide();
     }
+}
+
+/// Kanca kurulu ve imleç hâlâ simgenin üzerinde mi?
+pub fn hovering() -> bool {
+    let mut cursor = POINT::default();
+    // SAFETY: geçerli bir POINT'e yazılır.
+    let known = unsafe { GetCursorPos(&mut cursor) }.is_ok();
+    HOOK.get().is_some() && known && contains(AREA.get(), cursor)
 }
 
 /// Biriken tam çentik sayısı (yukarı pozitif).
@@ -68,11 +73,6 @@ pub fn take_steps() -> i32 {
     let delta = DELTA.get();
     DELTA.set(delta % NOTCH);
     delta / NOTCH
-}
-
-/// İmleç simgeden ayrıldıysa bir kez true döner.
-pub fn take_hover_ended() -> bool {
-    ENDED.replace(false)
 }
 
 /// Kanca tüm sistemin fare girişini bekletir: burada yalnızca sayı topla.

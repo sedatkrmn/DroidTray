@@ -23,23 +23,29 @@ const CORRECTION_STEP: usize = 256;
 pub enum BufferMode {
     #[default]
     Auto,
+    Ultra,
     Low,
     Balanced,
+    High,
 }
 
 impl BufferMode {
     pub fn key(self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            Self::Ultra => "ultra",
             Self::Low => "low",
             Self::Balanced => "balanced",
+            Self::High => "high",
         }
     }
 
     pub fn from_key(s: &str) -> Self {
         match s {
+            "ultra" => Self::Ultra,
             "low" => Self::Low,
             "balanced" => Self::Balanced,
+            "high" => Self::High,
             _ => Self::Auto,
         }
     }
@@ -78,8 +84,10 @@ impl JitterBuffer {
     fn reset_target(&mut self) {
         self.target = match self.mode {
             BufferMode::Auto => ms(30),
+            BufferMode::Ultra => ms(10),
             BufferMode::Low => ms(20),
             BufferMode::Balanced => ms(35),
+            BufferMode::High => ms(50),
         };
     }
 
@@ -242,6 +250,19 @@ mod tests {
             jb.render(&mut c, &mut out);
         }
         assert_eq!(jb.target, ms(35));
+    }
+
+    #[test]
+    fn fixed_modes_have_their_target_and_key() {
+        for (mode, target) in [
+            (BufferMode::Ultra, 10),
+            (BufferMode::Low, 20),
+            (BufferMode::Balanced, 35),
+            (BufferMode::High, 50),
+        ] {
+            assert_eq!(JitterBuffer::new(mode).target, ms(target));
+            assert_eq!(BufferMode::from_key(mode.key()), mode);
+        }
     }
 
     /// Telefon PC'den %0,05 hızlıyken gecikme büyümemeli.
