@@ -5,10 +5,15 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use anyhow::Result;
-use windows::core::{w, HSTRING};
+use windows::core::{w, HSTRING, PCSTR};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
+use windows::Win32::System::Threading::{
+    CreateMutexW, GetCurrentProcess, SetProcessWorkingSetSize,
+};
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
@@ -90,6 +95,38 @@ pub fn migrate_autostart() {
     }
 }
 
+/// uxtheme.dll'deki belgelenmemiş SetPreferredAppMode (sıra no 135) ile sağ tık
+/// menüsü Windows koyu temasını izler. Bulunamazsa menü açık renkte kalır.
+pub fn enable_dark_menus() {
+    const SET_PREFERRED_APP_MODE: usize = 135;
+    const FLUSH_MENU_THEMES: usize = 136;
+    const ALLOW_DARK: i32 = 1;
+    // SAFETY: DLL yalnızca System32'den yüklenir; sıra numaralı işlevlerin
+    // imzaları Windows 10 1903 ve sonrası içindir.
+    unsafe {
+        let Ok(dll) = LoadLibraryExW(w!("uxtheme.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) else {
+            return;
+        };
+        if let Some(f) = GetProcAddress(dll, PCSTR(SET_PREFERRED_APP_MODE as *const u8)) {
+            let set: unsafe extern "system" fn(i32) -> i32 = std::mem::transmute(f);
+            set(ALLOW_DARK);
+        }
+        if let Some(f) = GetProcAddress(dll, PCSTR(FLUSH_MENU_THEMES as *const u8)) {
+            let flush: unsafe extern "system" fn() = std::mem::transmute(f);
+            flush();
+        }
+    }
+}
+
+/// Açılışta kullanılıp bir daha gerekmeyen sayfaları çalışma kümesinden çıkarır.
+/// Gerekirse Windows onları sayfa hatasıyla geri getirir.
+pub fn trim_memory() {
+    // SAFETY: sözde tanıtıcı; (-1, -1) "çalışma kümesini boşalt" demektir.
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 /// Windows bildirimi. Hata olursa yalnızca günlüğe yazılır.
 pub fn notify(title: &str, body: &str) {
     if let Err(e) = toast(title, body) {
@@ -108,14 +145,16 @@ fn toast(title: &str, body: &str) -> Result<()> {
             .replace('<', "&lt;")
             .replace('>', "&gt;")
     };
+    let mut text = format!("<text>{}</text>", escape(title));
+    if !body.is_empty() {
+        text += &format!("<text>{}</text>", escape(body));
+    }
     let xml = XmlDocument::new()?;
     xml.LoadXml(&HSTRING::from(format!(
-        "<toast><visual><binding template=\"ToastGeneric\">\
-         <text>{}</text><text>{}</text></binding></visual></toast>",
-        escape(title),
-        escape(body)
+        "<toast><visual><binding template=\"ToastGeneric\">{text}</binding></visual></toast>"
     )))?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(APP))?;
-    notifier.Show(&ToastNotification::CreateToastNotification(&xml)?)?;
+    let toast = ToastNotification::CreateToastNotification(&xml)?;
+    notifier.Show(&toast)?;
     Ok(())
 }

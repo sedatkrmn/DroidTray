@@ -12,10 +12,14 @@ use anyhow::{anyhow, ensure, Result};
 use crate::adb_bridge::{Adb, ServerHandle};
 use crate::audio_engine::{self, AudioSession};
 use crate::config::Config;
+use crate::i18n::{self, t};
 use crate::jitter::BufferMode;
 use crate::system;
 
 const CONNECT_WINDOW: Duration = Duration::from_secs(15);
+/// Kendiliğinden kopmada sessiz yeniden bağlanma.
+const RETRIES: u32 = 3;
+const RETRY_DELAY: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -37,10 +41,15 @@ pub struct UiState {
 }
 
 pub enum Event {
+    /// Açılış: cihazı tara ve gerekiyorsa otomatik bağlan.
+    Startup,
     Toggle,
     UsbChanged,
     SaveConfig,
-    AudioEnded { session: u64, reason: String },
+    AudioEnded {
+        session: u64,
+        reason: String,
+    },
     Quit,
 }
 
@@ -48,17 +57,25 @@ pub enum Event {
 pub struct Shared {
     cancel: AtomicBool,
     connecting: AtomicBool,
+    auto_connect: AtomicBool,
     buffer: AtomicU8,
+    /// Yüzde 0..=100.
+    volume: AtomicU8,
+    /// Susturmadan önceki seviye.
+    last_volume: AtomicU8,
     /// Son okumadan bu yana çalınan sesin en yüksek seviyesi (kilitsiz).
     level: AtomicU8,
 }
 
 impl Shared {
-    pub fn new(buffer: BufferMode) -> Self {
+    pub fn new(cfg: &Config) -> Self {
         Self {
             cancel: AtomicBool::new(false),
             connecting: AtomicBool::new(false),
-            buffer: AtomicU8::new(buffer as u8),
+            auto_connect: AtomicBool::new(cfg.auto_connect),
+            buffer: AtomicU8::new(cfg.buffer as u8),
+            volume: AtomicU8::new(cfg.volume),
+            last_volume: AtomicU8::new(cfg.last_volume),
             level: AtomicU8::new(0),
         }
     }
@@ -74,6 +91,47 @@ impl Shared {
 
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn volume(&self) -> u8 {
+        self.volume.load(Ordering::Relaxed)
+    }
+
+    pub fn set_volume(&self, volume: u8) {
+        self.volume.store(volume, Ordering::Relaxed);
+        if volume > 0 {
+            self.last_volume.store(volume, Ordering::Relaxed);
+        }
+    }
+
+    /// Sustur ya da önceki seviyeye dön; yeni seviyeyi döndürür.
+    pub fn toggle_mute(&self) -> u8 {
+        let next = if self.volume() > 0 {
+            0
+        } else {
+            self.last_volume.load(Ordering::Relaxed).max(1)
+        };
+        self.set_volume(next);
+        next
+    }
+
+    /// Tekerlek: yüzdeyi `delta` kadar değiştir (0..=100) ve döndür.
+    pub fn step_volume(&self, delta: i32) -> u8 {
+        let next = i32::from(self.volume()).saturating_add(delta).clamp(0, 100) as u8;
+        self.set_volume(next);
+        next
+    }
+
+    pub fn set_auto_connect(&self, on: bool) {
+        self.auto_connect.store(on, Ordering::Relaxed);
+    }
+
+    fn auto_connect(&self) -> bool {
+        self.auto_connect.load(Ordering::Relaxed)
     }
 
     /// Ses iş parçacığı çağırır.
@@ -120,6 +178,7 @@ pub fn spawn(
                 session_id: 0,
                 unauthorized_until: None,
                 announced: None,
+                user_initiated: false,
             };
             c.publish_idle();
             c.run(&events_rx);
@@ -145,6 +204,8 @@ struct Controller {
     unauthorized_until: Option<Instant>,
     /// USB'de takılıyken bildirimi verilmiş cihaz (tekrar bildirim çıkmasın).
     announced: Option<(String, Ipv4Addr)>,
+    /// Kullanıcı bağlantıyı kendisi kapattı: yeniden bağlanma.
+    user_initiated: bool,
 }
 
 impl Controller {
@@ -154,20 +215,29 @@ impl Controller {
                 Ok(e) => e,
                 Err(RecvTimeoutError::Timeout) => {
                     // Onay verilmesi WM_DEVICECHANGE üretmez; bu yüzden yoklanır.
-                    if self.unauthorized_until.is_some_and(|t| Instant::now() < t) {
-                        self.scan_usb();
+                    if self.unauthorized_until.is_some_and(|t| Instant::now() < t)
+                        && self.scan_usb()
+                    {
+                        self.auto_start();
                     }
                     continue;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             };
             match event {
+                Event::Startup => {
+                    self.scan_usb();
+                    self.auto_start();
+                    // Açılış bitti: geçici belleği geri ver.
+                    system::trim_memory();
+                }
                 Event::Toggle => {
                     if self.active.is_some() {
+                        self.user_initiated = true;
                         self.stop();
                         self.publish_idle();
                     } else {
-                        self.start();
+                        self.start(false);
                     }
                 }
                 Event::UsbChanged => {
@@ -179,22 +249,22 @@ impl Controller {
                             pending.push(e);
                         }
                     }
-                    self.scan_usb();
+                    let unplugged = self.scan_usb();
                     for e in pending {
                         let _ = self.events.send(e);
+                    }
+                    if unplugged {
+                        self.auto_start();
                     }
                 }
                 Event::SaveConfig => self.save(),
                 Event::AudioEnded { session, reason } => {
                     // Eski oturumdan gelen gecikmiş bildirimleri yok say.
-                    if self.active.as_ref().is_some_and(|a| a.id == session) {
+                    let current = self.active.as_ref().is_some_and(|a| a.id == session);
+                    if current && !self.user_initiated {
                         system::log(&format!("akış koptu: {reason}"));
                         self.stop();
-                        self.publish_idle();
-                        system::notify(
-                            "Ses bağlantısı koptu",
-                            "Yeniden bağlanmak için simgeye tıklayın.",
-                        );
+                        self.reconnect();
                     }
                 }
                 Event::Quit => break,
@@ -223,15 +293,22 @@ impl Controller {
 
     fn save(&mut self) {
         self.cfg.buffer = self.shared.buffer();
+        self.cfg.volume = self.shared.volume();
+        self.cfg.last_volume = self.shared.last_volume.load(Ordering::Relaxed);
+        self.cfg.auto_connect = self.shared.auto_connect();
         if let Err(e) = self.cfg.save() {
             system::log(&format!("ayarlar yazılamadı: {e}"));
         }
     }
 
-    fn scan_usb(&mut self) {
+    /// USB cihazını tanıtır. Tanıtılmış cihazın kablosu çekildiyse true döner.
+    fn scan_usb(&mut self) -> bool {
         let devices = match self.adb.devices() {
             Ok(d) => d,
-            Err(e) => return system::log(&format!("{e:#}")),
+            Err(e) => {
+                system::log(&format!("{e:#}"));
+                return false;
+            }
         };
         let usb: Vec<_> = devices.into_iter().filter(|d| d.is_usb()).collect();
 
@@ -246,21 +323,24 @@ impl Controller {
                     self.unauthorized_until = Some(Instant::now() + Duration::from_secs(60));
                     self.set(Status::Connecting);
                     system::notify(
-                        "Onay gerekiyor",
-                        "Telefonda USB hata ayıklamaya izin verin.",
+                        t("Onay gerekiyor", "Approval needed"),
+                        t(
+                            "Telefonda USB hata ayıklamaya izin verin.",
+                            "Allow USB debugging on your phone.",
+                        ),
                     );
                 } else if self.unauthorized_until.is_some_and(|t| Instant::now() >= t) {
                     self.publish_idle();
                 }
-            } else {
-                // Kablo çekildi: hata yok, hazır durumda kal.
-                self.unauthorized_until = None;
-                self.announced = None;
-                if self.active.is_none() {
-                    self.publish_idle();
-                }
+                return false;
             }
-            return;
+            // Kablo çekildi: hata yok, hazır durumda kal.
+            self.unauthorized_until = None;
+            let unplugged = self.announced.take().is_some();
+            if self.active.is_none() {
+                self.publish_idle();
+            }
+            return unplugged;
         };
         self.unauthorized_until = None;
 
@@ -288,7 +368,13 @@ impl Controller {
                 } else {
                     self.publish_idle();
                     if is_new {
-                        system::notify("Cihaz Hazır!", "USB kablosunu çekebilirsiniz.");
+                        system::notify(
+                            t("Cihaz Hazır!", "Device Ready!"),
+                            t(
+                                "USB kablosunu çekebilirsiniz.",
+                                "You can unplug the USB cable.",
+                            ),
+                        );
                     }
                 }
                 self.announced = Some(device);
@@ -297,48 +383,120 @@ impl Controller {
                 system::log(&format!("kablosuz hazırlık: {e:#}"));
                 if !streaming {
                     self.publish_idle();
-                    system::notify("Cihaz hazırlanamadı", &format!("{e:#}"));
+                    system::notify(
+                        t("Cihaz hazırlanamadı", "Could not prepare device"),
+                        &format!("{e:#}"),
+                    );
                 }
             }
         }
+        false
     }
 
-    fn start(&mut self) {
+    fn auto_start(&mut self) {
+        if self.shared.auto_connect() && self.active.is_none() && self.cfg.ip.is_some() {
+            self.start(true);
+        }
+    }
+
+    /// `quiet`: otomatik bağlanmada hata bildirimi gösterilmez.
+    fn start(&mut self, quiet: bool) {
         let Some(ip) = self.cfg.ip else {
-            system::notify("Cihaz tanıtılmadı", "Telefonu bir kez USB ile bağlayın.");
+            system::notify(
+                t("Cihaz tanıtılmadı", "No device paired"),
+                t(
+                    "Telefonu bir kez USB ile bağlayın.",
+                    "Connect your phone by USB once.",
+                ),
+            );
             return;
         };
         self.stop(); // önce eski oturumu temizle
 
-        self.shared.cancel.store(false, Ordering::SeqCst);
-        self.shared.connecting.store(true, Ordering::SeqCst);
-        self.set(Status::Connecting);
-        let result = self.try_start(ip);
+        self.begin_connecting();
+        let result = self.try_start(ip, CONNECT_WINDOW);
         self.shared.connecting.store(false, Ordering::SeqCst);
 
         match result {
             Ok(()) => self.set(Status::Streaming),
             Err(e) => {
+                self.user_initiated = self.shared.cancelled();
                 self.publish_idle();
-                if !self.shared.cancel.load(Ordering::SeqCst) {
+                if !self.shared.cancelled() {
                     system::log(&format!("bağlanılamadı: {e:#}"));
-                    system::notify("Bağlanılamadı", &format!("{e:#}"));
+                    if !quiet {
+                        system::notify(t("Bağlanılamadı", "Could not connect"), &format!("{e:#}"));
+                    }
                 }
             }
         }
     }
 
-    fn try_start(&mut self, ip: Ipv4Addr) -> Result<()> {
-        // USB hata ayıklama elle açılana kadar 15 sn sessizce yokla.
-        let deadline = Instant::now() + CONNECT_WINDOW;
+    fn begin_connecting(&mut self) {
+        self.user_initiated = false;
+        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.shared.connecting.store(true, Ordering::SeqCst);
+        self.set(Status::Connecting);
+    }
+
+    /// En fazla 3 kez, 2 sn arayla. Sol tık yoklamayı iptal eder.
+    fn reconnect(&mut self) {
+        let Some(ip) = self.cfg.ip else {
+            return self.publish_idle();
+        };
+        self.begin_connecting();
+        let mut connected = false;
+        for attempt in 1..=RETRIES {
+            let wake = Instant::now() + RETRY_DELAY;
+            while Instant::now() < wake && !self.shared.cancelled() {
+                thread::sleep(Duration::from_millis(100));
+            }
+            if self.shared.cancelled() {
+                break;
+            }
+            match self.try_start(ip, Duration::ZERO) {
+                Ok(()) => {
+                    connected = true;
+                    break;
+                }
+                Err(e) => system::log(&format!("yeniden bağlanma {attempt}/{RETRIES}: {e:#}")),
+            }
+        }
+        self.shared.connecting.store(false, Ordering::SeqCst);
+
+        if connected {
+            self.set(Status::Streaming);
+            return;
+        }
+        self.publish_idle();
+        if self.shared.cancelled() {
+            self.user_initiated = true;
+        } else {
+            system::notify(
+                t("Ses bağlantısı koptu", "Audio connection lost"),
+                t(
+                    "Yeniden bağlanmak için simgeye tıklayın.",
+                    "Click the icon to reconnect.",
+                ),
+            );
+        }
+    }
+
+    /// `window` boyunca yoklar; sıfırsa tek deneme yapar.
+    fn try_start(&mut self, ip: Ipv4Addr, window: Duration) -> Result<()> {
+        let cancelled = || t("iptal edildi", "cancelled");
+        // USB hata ayıklama elle açılana kadar sessizce yokla.
+        let deadline = Instant::now() + window;
         let serial = loop {
-            ensure!(!self.shared.cancel.load(Ordering::SeqCst), "iptal edildi");
+            ensure!(!self.shared.cancelled(), cancelled());
             match self.adb.connect(ip) {
                 Ok(serial) => break serial,
                 Err(e) if Instant::now() >= deadline => {
-                    return Err(anyhow!(
-                        "{ip} adresine ulaşılamadı. USB hata ayıklamayı açın ({e})"
-                    ));
+                    return Err(if i18n::turkish() {
+                        anyhow!("{ip} adresine ulaşılamadı. USB hata ayıklamayı açın ({e})")
+                    } else {
+                        anyhow!("Cannot reach {ip}. Turn on USB debugging ({e})")
+                    });
                 }
                 Err(_) => thread::sleep(Duration::from_millis(500)),
             }
@@ -366,9 +524,15 @@ impl Controller {
             })
         });
         match audio {
-            Ok(audio) => {
+            // Tam bağlanırken iptal edildiyse oturumu açık bırakma.
+            Ok(audio) if !self.shared.cancelled() => {
                 self.active = Some(Active { id, audio, server });
                 Ok(())
+            }
+            Ok(audio) => {
+                drop(audio);
+                self.adb.stop_server(server);
+                Err(anyhow!(cancelled()))
             }
             Err(e) => {
                 self.adb.stop_server(server);
@@ -382,5 +546,6 @@ impl Controller {
             drop(active.audio); // soketi kapat, iş parçacıklarını bekle
             self.adb.stop_server(active.server);
         }
+        self.shared.take_level();
     }
 }

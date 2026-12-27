@@ -136,7 +136,7 @@ fn build_ico() -> Vec<u8> {
 
 /// BITMAPINFOHEADER + alttan üste BGRA + 1 bitlik saydamlık maskesi.
 fn dib(size: u32) -> Vec<u8> {
-    let rgba = icon_art::render_brand(size);
+    let rgba = icon_art::render(size, icon_art::Paint::Rainbow, &icon_art::FULL);
     let mut out = Vec::new();
     out.extend_from_slice(&40u32.to_le_bytes());
     out.extend_from_slice(&size.to_le_bytes());

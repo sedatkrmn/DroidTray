@@ -29,6 +29,7 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::controller::Shared;
+use crate::i18n::{self, t};
 use crate::jitter::{JitterBuffer, CHANNELS, SAMPLE_RATE};
 use crate::system;
 
@@ -49,8 +50,17 @@ pub struct AudioSession {
 pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut stream = loop {
-        ensure!(!cancel.load(Ordering::Relaxed), "iptal edildi");
-        ensure!(Instant::now() < deadline, "ses sunucusu yanıt vermedi");
+        ensure!(
+            !cancel.load(Ordering::Relaxed),
+            t("iptal edildi", "cancelled")
+        );
+        ensure!(
+            Instant::now() < deadline,
+            t(
+                "ses sunucusu yanıt vermedi",
+                "the audio server did not respond"
+            )
+        );
         if let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_secs(1)) {
             s.set_read_timeout(Some(Duration::from_secs(2)))?;
             let mut dummy = [0u8; 1];
@@ -63,13 +73,20 @@ pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
 
     stream.set_read_timeout(Some(Duration::from_secs(6)))?;
     let mut codec = [0u8; 4];
-    stream
-        .read_exact(&mut codec)
-        .context("ses başlığı okunamadı")?;
+    stream.read_exact(&mut codec).context(t(
+        "ses başlığı okunamadı",
+        "could not read the audio header",
+    ))?;
     match codec {
         CODEC_RAW => Ok(stream),
-        [0, 0, 0, 0] => bail!("telefon sesi yakalayamadı (Android 11'de ekran kilidi açık olmalı)"),
-        other => bail!("beklenmeyen ses başlığı: {other:?}"),
+        [0, 0, 0, 0] => bail!(t(
+            "telefon sesi yakalayamadı (Android 11'de ekran kilidi açık olmalı)",
+            "the phone could not capture audio (on Android 11 the screen must be unlocked)"
+        )),
+        other => bail!(
+            "{}: {other:?}",
+            i18n::t("beklenmeyen ses başlığı", "unexpected audio header")
+        ),
     }
 }
 
@@ -194,6 +211,17 @@ fn level_of(samples: &[i16]) -> u8 {
     (boosted * 255.0).round() as u8
 }
 
+/// Yazılım ses seviyesi. %100'de örneklere hiç dokunulmaz (bit düzeyinde aynı).
+fn apply_volume(samples: &mut [i16], percent: u8) {
+    if percent >= 100 {
+        return;
+    }
+    let factor = i32::from(percent);
+    for s in samples {
+        *s = (i32::from(*s) * factor / 100) as i16;
+    }
+}
+
 struct Event(HANDLE);
 
 impl Drop for Event {
@@ -265,7 +293,10 @@ unsafe fn play(
                 std::slice::from_raw_parts_mut(data.cast::<i16>(), frames as usize * CHANNELS);
             jitter.set_mode(shared.buffer());
             jitter.render(ring, out);
-            shared.report_level(level_of(out));
+            let volume = shared.volume();
+            // Sessizdeyken ekolayzır da durur.
+            shared.report_level(if volume == 0 { 0 } else { level_of(out) });
+            apply_volume(out, volume);
             render.ReleaseBuffer(frames, 0)?;
         }
         if checked.elapsed() >= Duration::from_secs(1) {
@@ -316,6 +347,17 @@ mod tests {
         assert_eq!(level_of(&[328; 960]), 62); // -40 dBFS -> %25
         assert_eq!(level_of(&[3277; 960]), 198); // -20 dBFS -> %77
         assert_eq!(level_of(&[i16::MIN; 960]), 255);
+    }
+
+    #[test]
+    fn volume_scales_and_full_is_untouched() {
+        let mut s = [i16::MIN, -100, 0, 100, i16::MAX];
+        apply_volume(&mut s, 100);
+        assert_eq!(s, [i16::MIN, -100, 0, 100, i16::MAX]);
+        apply_volume(&mut s, 40);
+        assert_eq!(s, [-13107, -40, 0, 40, 13106]);
+        apply_volume(&mut s, 0);
+        assert_eq!(s, [0; 5]);
     }
 
     #[test]

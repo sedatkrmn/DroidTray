@@ -5,7 +5,7 @@ use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ use windows::Win32::System::JobObjects::{
     SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
+
+use crate::i18n::t;
 
 pub const PORT: u16 = 5555;
 const ADB_SERVER_PORT: u16 = 5037;
@@ -106,8 +108,10 @@ impl Adb {
         for (name, bytes) in ASSETS {
             let path = dir.join(name);
             // Aynı içerik varsa dokunma (çalışan adb.exe kilitli olabilir).
-            if fs::read(&path).map_or(true, |old| old != bytes) {
-                fs::write(&path, bytes).with_context(|| format!("{name} çıkarılamadı"))?;
+            if !same_content(&path, bytes) {
+                fs::write(&path, bytes).with_context(|| {
+                    format!("{}: {name}", t("çıkarılamadı", "could not extract"))
+                })?;
             }
         }
         Ok(Self {
@@ -190,7 +194,10 @@ impl Adb {
     /// Wi-Fi IP'sini alır ve gerekiyorsa adbd'yi TCP 5555'te yeniden başlatır.
     pub fn enable_wireless(&mut self, serial: &str) -> Result<Ipv4Addr> {
         let routes = self.on(serial, &["shell", "ip", "route"], 5)?;
-        let ip = parse_wifi_ip(&routes).context("telefon Wi-Fi ağına bağlı değil")?;
+        let ip = parse_wifi_ip(&routes).context(t(
+            "telefon Wi-Fi ağına bağlı değil",
+            "the phone is not connected to Wi-Fi",
+        ))?;
 
         let port = self.on(serial, &["shell", "getprop", "service.adb.tcp.port"], 5)?;
         // Port zaten açıksa adbd'yi yeniden başlatma (çalan sesi keser).
@@ -230,7 +237,10 @@ impl Adb {
         self.kill_remote_server(serial);
 
         let jar = self.dir.join("scrcpy-server");
-        let jar = jar.to_str().context("yol UTF-8 değil")?.to_owned();
+        let jar = jar
+            .to_str()
+            .context(t("yol UTF-8 değil", "path is not UTF-8"))?
+            .to_owned();
         self.on(serial, &["push", &jar, REMOTE_JAR], 15)?;
 
         let socket = format!("localabstract:scrcpy_{SCID}");
@@ -238,7 +248,10 @@ impl Adb {
             .on(serial, &["forward", "tcp:0", &socket], 5)?
             .trim()
             .parse()
-            .context("adb forward port döndürmedi")?;
+            .context(t(
+                "adb forward port döndürmedi",
+                "adb forward returned no port",
+            ))?;
 
         let classpath = format!("CLASSPATH={REMOTE_JAR}");
         let scid = format!("scid={SCID}");
@@ -314,10 +327,28 @@ fn wait(child: &mut Child, timeout: Duration) -> Result<bool> {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            bail!("adb zaman aşımı");
+            bail!(t("adb zaman aşımı", "adb timed out"));
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Dosyayı 8,7 MB'lık tek tampon ayırmadan, 64 KB'lık parçalarla karşılaştırır.
+fn same_content(path: &Path, expected: &[u8]) -> bool {
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    if file
+        .metadata()
+        .map_or(true, |m| m.len() != expected.len() as u64)
+    {
+        return false;
+    }
+    let mut buf = vec![0u8; 64 * 1024];
+    expected.chunks(buf.len()).all(|chunk| {
+        let part = &mut buf[..chunk.len()];
+        file.read_exact(part).is_ok() && part == chunk
+    })
 }
 
 /// Model adı üreticiyi zaten içermiyorsa başına ekler.
