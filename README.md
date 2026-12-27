@@ -80,6 +80,7 @@ cargo build --release      # target\release\WaveTray.exe
 ## 📜 Third-Party Notices & License
 
 * **scrcpy-server:** [Genymobile/scrcpy](https://github.com) (*Apache License 2.0*)
-* **Android SDK Platform-Tools (ADB):** [Android Developers](https://android.com) (*Apache License 2.0*)
+* **Android SDK Platform-Tools (ADB):** [Android Developers](https://android.com) · [AOSP Source](https://googlesource.com) (*Apache License 2.0*)
 
 *Independent open-source project; not affiliated with Google or Genymobile.*
+
