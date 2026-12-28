@@ -22,7 +22,6 @@
 
 </div>
 
-![divider](https://img.shields.io/badge/-WaveTray-0078D6?style=flat-square)
 ---
 
 ## 🎯 Why WaveTray? / Neden WaveTray?
