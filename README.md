@@ -18,7 +18,7 @@
 
 <br />
 
-<img src="SystemTray.png" alt="WaveTray System Tray States" width="540" />
+<img src="SystemTray.png" alt="WaveTray System Tray States" width="200" />
 
 </div>
 
