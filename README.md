@@ -22,7 +22,7 @@
 
 </div>
 
-<img src="assets/divider.svg" width="100%" alt="" />
+<img src="assets/divider.png" width="100%" height="3" alt="" />
 ---
 
 ## 🎯 Why WaveTray? / Neden WaveTray?
