@@ -77,7 +77,7 @@ Requires **Rust (MSVC toolchain)** on Windows:
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release      # target\release\WaveTray.exe
-
+```
 
 ## 📜 Third-Party Notices & License
 
