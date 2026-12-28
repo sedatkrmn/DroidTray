@@ -7,12 +7,13 @@
 **Zero-latency, lossless wireless Android-to-Windows audio receiver for the system tray.**  
 *Android cihazların sesini sıfır gecikmeyle ve kayıpsız olarak Windows görev çubuğuna aktaran kablosuz ses alıcısı.*
 
-<p align="center">
-  <a href="./LICENSE"><img src="https://shields.io" alt="License" /></a>
-  <a href="https://github.com"><img src="https://shields.io" alt="Release" /></a>
-  <a href="https://github.com"><img src="https://shields.io" alt="Downloads" /></a>
-  <a href="https://rust-lang.org"><img src="https://shields.io" alt="Built with Rust" /></a>
-</p>
+<div align="center">
+  <a href="./LICENSE"><img src="https://shields.io" alt="License"/></a>
+  <a href="https://github.com"><img src="https://shields.io" alt="Release"/></a>
+  <a href="https://github.com"><img src="https://shields.io" alt="Downloads"/></a>
+  <a href="https://rust-lang.org"><img src="https://shields.io" alt="Built with Rust"/></a>
+</div>
+
 
 
 
