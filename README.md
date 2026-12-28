@@ -7,12 +7,10 @@
 **Zero-latency, lossless wireless Android-to-Windows audio receiver for the system tray.**  
 *Android cihazların sesini sıfır gecikmeyle ve kayıpsız olarak Windows görev çubuğuna aktaran kablosuz ses alıcısı.*
 
-<div align="center">
- <a href="./LICENSE.txt"><img src="https://github.com/sedatkrmn/WaveTray/releases=License&color=brightgreen&cacheSeconds=3600" alt="License"/></a>
-   <a href="https://github.com/ShareX/ShareX/releases/latest"><img src="https://img.shields.io/github/v/release/ShareX/ShareX?label=Release&color=brightgreen&cacheSeconds=3600" alt="Release"/></a>
-  <a href="https://getsharex.com/downloads"><img src="https://img.shields.io/github/downloads/ShareX/ShareX/total?label=Downloads&cacheSeconds=3600" alt="Downloads"/></a>
-  <a href="https://rust-lang.org"><img src="https://shields.io" alt="Built with Rust"/></a>
-</div>
+[![License](https://img.shields.io/github/license/sedatkrmn/WaveTray?label=License)](https://github.com/sedatkrmn/WaveTray/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/sedatkrmn/WaveTray?label=Release)](https://github.com/sedatkrmn/WaveTray/releases)
+[![Downloads](https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?label=Downloads)](https://github.com/sedatkrmn/WaveTray/releases)
+[![Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=flat)](https://github.com/sedatkrmn/WaveTray/stargazers)
 
 
 
