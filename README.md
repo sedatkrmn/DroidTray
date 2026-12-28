@@ -16,7 +16,7 @@
 ![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0078D6?logo=windows&logoColor=white)
 
-<img src="SystemTray.png" alt="WaveTray System Tray States" style="width: 100%; max-width: 320px; height: auto;" />
+<img src="SystemTray.png" alt="WaveTray System Tray States" style="width: 100%; max-width: 50px; height: auto;" />
 </div>
 
 ---
