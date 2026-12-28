@@ -16,9 +16,7 @@
 ![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0078D6?logo=windows&logoColor=white)
 
-<br />
-
-<img src="SystemTray.png" alt="WaveTray System Tray States" style="width: 100%; max-width: 300px; height: auto;" />
+<img src="SystemTray.png" alt="WaveTray System Tray States" width="300" />
 </div>
 
 ---
@@ -93,13 +91,3 @@ Requires **Rust (MSVC toolchain)** on Windows:
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release      # target\release\WaveTray.exe
-```
-
----
-
-## 📜 Third-Party Notices & License
-
-- **scrcpy-server:** [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) (*Apache License 2.0*)
-- **Android SDK Platform-Tools (ADB):** [Android Developers](https://android.com) · [AOSP Source](https://googlesource.com) (*Apache License 2.0*)
-
-*Independent open-source project; not affiliated with Google or Genymobile.*
