@@ -10,13 +10,11 @@
 [![License](https://img.shields.io/github/license/sedatkrmn/WaveTray?label=License)](https://github.com/sedatkrmn/WaveTray/blob/main/LICENSE)
 [![Release](https://img.shields.io/github/v/release/sedatkrmn/WaveTray?label=Release)](https://github.com/sedatkrmn/WaveTray/releases)
 [![Downloads](https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?label=Downloads)](https://github.com/sedatkrmn/WaveTray/releases)
-[![Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=flat)](https://github.com/sedatkrmn/WaveTray/stargazers)
+[![Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=flat)](https://github.com/sedatkrmn/WaveTray/stargazers)  
 [![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/WaveTray?label=Last%20Commit)](https://github.com/sedatkrmn/WaveTray/commits)
 [![Issues](https://img.shields.io/github/issues/sedatkrmn/WaveTray?label=Issues)](https://github.com/sedatkrmn/WaveTray/issues)
 ![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
-
-
 
 <br />
 
@@ -28,35 +26,35 @@
 
 ## 🎯 Why WaveTray? / Neden WaveTray?
 
-* **EN:** Stop taking off one side of your gaming headset just to watch videos on your Android phone between rounds—never miss round starts or Discord callouts again. Stream uncompressed audio from your phone directly to your PC headset without losing FPS.
-* **TR:** Rekabetçi oyunlarda tur beklerken telefonunuzdan video veya müzik açmak için kulaklığın tek tarafını çıkarmaya ve Discord seslerini kaçırmaya son. Telefonunuzdaki sesi FPS kaybı olmadan doğrudan bilgisayar kulaklığınıza aktarın.
+- **EN:** Stop taking off one side of your gaming headset just to watch videos on your Android phone between rounds—never miss round starts or Discord callouts again. Stream uncompressed audio from your phone directly to your PC headset without losing FPS.
+- **TR:** Rekabetçi oyunlarda tur beklerken telefonunuzdan video veya müzik açmak için kulaklığın tek tarafını çıkarmaya ve Discord seslerini kaçırmaya son. Telefonunuzdaki sesi FPS kaybı olmadan doğrudan bilgisayar kulaklığınıza aktarın.
 
 ---
 
 ## ✨ Key Features / Öne Çıkan Özellikler
 
-* **⚡ Zero-Latency WASAPI Engine:** Streams raw PCM audio directly to Windows WASAPI (Pro Audio thread priority) via lock-free ring buffers (`rtrb`) with selectable buffer modes—no heavy `scrcpy.exe`, FFmpeg, or SDL overhead.
-* **🎵 Lossless Audio (`raw` PCM):** Uncompressed **48 kHz / 16-bit stereo** audio straight from Android 11+ devices.
-* **🪶 Ultra Lightweight:** Minimal memory and CPU footprint in the background, preserving maximum gaming performance.
-* **📊 Audio-Reactive RGB Equalizer:** Transforms into a live RGB equalizer in the system tray whenever audio plays on your phone.
-* **🖱️ Smart Tray Controls:** Instant mute via **Middle Click**, `5%` step volume control via **Mouse Wheel Scroll**, **Auto-Connect**, **Dark Mode** context menu, automatic **Turkish / English** UI detection, and automatic Wi-Fi drop recovery.
+- **⚡ Zero-Latency WASAPI Engine:** Streams raw PCM audio directly to Windows WASAPI (Pro Audio thread priority) via lock-free ring buffers (`rtrb`) with selectable buffer modes—no heavy `scrcpy.exe`, FFmpeg, or SDL overhead.
+- **🎵 Lossless Audio (`raw` PCM):** Uncompressed **48 kHz / 16-bit stereo** audio straight from Android 11+ devices.
+- **🪶 Ultra Lightweight:** Minimal memory and CPU footprint in the background, preserving maximum gaming performance.
+- **📊 Audio-Reactive RGB Equalizer:** Transforms into a live RGB equalizer in the system tray whenever audio plays on your phone.
+- **🖱️ Smart Tray Controls:** Instant mute via **Middle Click**, `5%` step volume control via **Mouse Wheel Scroll**, **Auto-Connect**, **Dark Mode** context menu, automatic **Turkish / English** UI detection, and automatic Wi-Fi drop recovery.
 
 ---
 
 ## 🎨 Tray Icon States & Controls / Tepsi Durumları ve Kontroller
 
-* 🔴 **Red (Kırmızı):** Waiting for device — connect your Android phone via USB once.
-* 🔵 **Blue (Mavi):** Device ready — **Left-Click** to start wireless audio streaming.
-* 🟠 **Orange (Turuncu):** Connecting or attempting automatic Wi-Fi reconnection.
-* 🟢 **Solid Green (Sabit Yeşil):** Connected, currently silent or muted.
-* 🌈 **Live RGB Equalizer:** Connected and actively streaming phone audio.
+- 🔴 **Red (Kırmızı):** Waiting for device — connect your Android phone via USB once.
+- 🔵 **Blue (Mavi):** Device ready — **Left-Click** to start wireless audio streaming.
+- 🟠 **Orange (Turuncu):** Connecting or attempting automatic Wi-Fi reconnection.
+- 🟢 **Solid Green (Sabit Yeşil):** Connected, currently silent or muted.
+- 🌈 **Live RGB Equalizer:** Connected and actively streaming phone audio.
 
 ### Mouse Shortcuts / Fare Kısayolları
 
-* **Left-Click (Sol Tık):** Connect / Disconnect wireless audio stream (cancels auto-reconnect if disconnected manually).
-* **Middle-Click (Orta Tık):** Instant Mute / Unmute (`0%` ↔ previous volume).
-* **Scroll Up / Down (Tekerlek):** Increase / Decrease app volume in `5%` steps.
-* **Right-Click (Sağ Tık):** Toggle *Auto-Connect*, switch buffer mode, reset ADB connection, or exit cleanly (terminates background `adb.exe`).
+- **Left-Click (Sol Tık):** Connect / Disconnect wireless audio stream (cancels auto-reconnect if disconnected manually).
+- **Middle-Click (Orta Tık):** Instant Mute / Unmute (`0%` ↔ previous volume).
+- **Scroll Up / Down (Tekerlek):** Increase / Decrease app volume in `5%` steps.
+- **Right-Click (Sağ Tık):** Toggle *Auto-Connect*, switch buffer mode, reset ADB connection, or exit cleanly (terminates background `adb.exe`).
 
 ---
 
@@ -79,15 +77,11 @@ Requires **Rust (MSVC toolchain)** on Windows:
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release      # target\release\WaveTray.exe
-```
 
----
 
 ## 📜 Third-Party Notices & License
 
-* **scrcpy-server:** [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) (*Apache License 2.0*)
-* **Android SDK Platform-Tools (ADB):** [Android Developers](https://android.com) · [AOSP Source](https://googlesource.com) (*Apache License 2.0*)
+- **scrcpy-server:** [Genymobile/scrcpy](https://github.com/Genymobile/scrcpy) (*Apache License 2.0*)
+- **Android SDK Platform-Tools (ADB):** [Android Developers](https://android.com) · [AOSP Source](https://googlesource.com) (*Apache License 2.0*)
 
 *Independent open-source project; not affiliated with Google or Genymobile.*
-
-
