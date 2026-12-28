@@ -11,7 +11,10 @@
 [![Release](https://img.shields.io/github/v/release/sedatkrmn/WaveTray?label=Release)](https://github.com/sedatkrmn/WaveTray/releases)
 [![Downloads](https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?label=Downloads)](https://github.com/sedatkrmn/WaveTray/releases)
 [![Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=flat)](https://github.com/sedatkrmn/WaveTray/stargazers)
-
+[![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/WaveTray?label=Last%20Commit)](https://github.com/sedatkrmn/WaveTray/commits)
+[![Issues](https://img.shields.io/github/issues/sedatkrmn/WaveTray?label=Issues)](https://github.com/sedatkrmn/WaveTray/issues)
+![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)
 
 
 
