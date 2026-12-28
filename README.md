@@ -7,10 +7,13 @@
 **Zero-latency, lossless wireless Android-to-Windows audio receiver for the system tray.**  
 *Android cihazların sesini sıfır gecikmeyle ve kayıpsız olarak Windows görev çubuğuna aktaran kablosuz ses alıcısı.*
 
-[![Release](https://shields.io)](https://github.com/sedatkrmn/WaveTray/releases)
-[![Platform](https://shields.io)](https://learn.microsoft.com/en-us/windows/win32/coreaudio/wasapi)
-[![Android](https://shields.io)](https://android.com)
-[![Built with Rust](https://shields.io)](https://rust-lang.org)
+<p align="center">
+  <a href="./LICENSE"><img src="https://shields.io" alt="License" /></a>
+  <a href="https://github.com"><img src="https://shields.io" alt="Release" /></a>
+  <a href="https://github.com"><img src="https://shields.io" alt="Downloads" /></a>
+  <a href="https://rust-lang.org"><img src="https://shields.io" alt="Built with Rust" /></a>
+</p>
+
 
 <br />
 
