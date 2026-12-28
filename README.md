@@ -22,7 +22,7 @@
 
 </div>
 
-<img src="assets/divider.png" width="100%" height="3" alt="" />
+![divider](https://img.shields.io/badge/-WaveTray-0078D6?style=flat-square)
 ---
 
 ## 🎯 Why WaveTray? / Neden WaveTray?
