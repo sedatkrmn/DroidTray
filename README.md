@@ -8,9 +8,9 @@
 *Android cihazların sesini sıfır gecikmeyle ve kayıpsız olarak Windows görev çubuğuna aktaran kablosuz ses alıcısı.*
 
 <div align="center">
-  <a href="./LICENSE"><img src="https://shields.io" alt="License"/></a>
-  <a href="https://github.com"><img src="https://shields.io" alt="Release"/></a>
-  <a href="https://github.com"><img src="https://shields.io" alt="Downloads"/></a>
+ <a href="./LICENSE.txt"><img src="https://img.shields.io/github/license/ShareX/ShareX?label=License&color=brightgreen&cacheSeconds=3600" alt="License"/></a>
+   <a href="https://github.com/ShareX/ShareX/releases/latest"><img src="https://img.shields.io/github/v/release/ShareX/ShareX?label=Release&color=brightgreen&cacheSeconds=3600" alt="Release"/></a>
+  <a href="https://getsharex.com/downloads"><img src="https://img.shields.io/github/downloads/ShareX/ShareX/total?label=Downloads&cacheSeconds=3600" alt="Downloads"/></a>
   <a href="https://rust-lang.org"><img src="https://shields.io" alt="Built with Rust"/></a>
 </div>
 
