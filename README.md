@@ -9,16 +9,16 @@
 
 <p>
   <a href="https://github.com/sedatkrmn/DroidTray/releases/latest">
-    <img src="https://img.shields.io/github/v/release/sedatkrmn/DroidTray?style=for-the-badge&label=Latest%20Release&color=dc2626" alt="Latest Release" />
+    <img src="https://img.shields.io/github/v/release/sedatkrmn/DroidTray?style=for-the-badge&label=Latest%20Release&color=2563EB" alt="Latest Release" />
   </a>
   <a href="https://github.com/sedatkrmn/DroidTray/releases">
-    <img src="https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?style=for-the-badge&label=Downloads&color=dc2626" alt="Downloads" />
+    <img src="https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?style=for-the-badge&label=Downloads&color=7C3AED" alt="Downloads" />
   </a>
   <a href="https://github.com/sedatkrmn/DroidTray/stargazers">
-    <img src="https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=for-the-badge&label=Stars&color=dc2626" alt="Stars" />
+    <img src="https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=for-the-badge&label=Stars&color=F59E0B" alt="Stars" />
   </a>
   <a href="https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE">
-    <img src="https://img.shields.io/badge/License-GPLv3-dc2626?style=for-the-badge" alt="License" />
+    <img src="https://img.shields.io/badge/License-GPLv3-DC2626?style=for-the-badge" alt="License" />
   </a>
 </p>
 
@@ -26,9 +26,15 @@
   <a href="https://github.com/sedatkrmn/DroidTray/releases">
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 / 11" />
   </a>
-  <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 11+" />
-  <img src="https://img.shields.io/badge/Language-Rust-DEA584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
-  <img src="https://img.shields.io/badge/Architecture-x64-dc2626?style=for-the-badge" alt="x64" />
+  <a href="https://developer.android.com/about/versions/11">
+    <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 11+" />
+  </a>
+  <a href="https://www.rust-lang.org/">
+    <img src="https://img.shields.io/badge/Rust-Edition-DEA584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
+  </a>
+  <a href="https://github.com/sedatkrmn/DroidTray/releases">
+    <img src="https://img.shields.io/badge/Architecture-x64-0F766E?style=for-the-badge" alt="x64" />
+  </a>
 </p>
 
 <img src="SystemTray.png" alt="DroidTray System Tray Interface" width="600" />
@@ -99,7 +105,7 @@
 
 <p align="center">
   <a href="https://github.com/sedatkrmn/DroidTray/releases/latest">
-    <img src="https://img.shields.io/badge/Download-Windows%20Release-dc2626?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+    <img src="https://img.shields.io/badge/Download-Windows%20Release-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
 </p>
 
