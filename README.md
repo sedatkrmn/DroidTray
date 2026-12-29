@@ -30,11 +30,29 @@
 
 ## ✨ Key Features / Öne Çıkan Özellikler
 
-- **⚡ Low-Latency Audio Pipeline:** Streams audio to Windows with selectable buffer profiles (`10ms (düşük)`, `20ms (standart)`, `50ms (kararlı)`), Opus codec support, and lock-free ring buffers (`rtrb`).
-- **⌨️ UHID Input & Clipboard:** Prioritizes `UHID` input (without forcing `mouse=sdk` or special `Fn` workarounds), mouse sensitivity/toggle shortcuts, and **Pano Senkronizasyonu**.
-- **📋 Compact Win32 Tray Menu:** Shows device name/alias in the top status line (IPs stay inside **Cihazlar**), a dynamic `0–4+` device counter in the **Cihazlar** gutter, cached refreshes without extra pings, and standard `TrackPopupMenu` re-open for toggles.
-- **🪟 Centered Non-Intrusive Mute OSD:** Displays the mute shortcut OSD centered on the active/primary monitor's working area without stealing focus.
-- **🚀 Startup & Recovery:** Includes **Başlangıçta Çalıştır** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), **Otomatik Bağlan**, **Sıfırla ve Yeniden Başlat...**, and automatic reconnect recovery after Wi-Fi drops.
+### Audio & Latency / Ses ve Gecikme
+- **WASAPI Audio Engine:** Low-latency wireless audio streaming using lock-free ring buffers (`rtrb`).
+- **Selectable Buffer Modes:** `10ms (düşük)`, `20ms (standart)`, and `50ms (kararlı)`.
+- **Codec Support:** Opus and lossless PCM options for balancing latency and clarity.
+- **Audio-Reactive RGB Equalizer:** Reflects active audio levels directly in the system tray icon.
+
+### Input & Clipboard / Girdi ve Pano
+- **UHID Input Mode:** Prioritizes `UHID` input without forcing `mouse=sdk` or special `Fn` workarounds.
+- **Keyboard & Mouse Controls:** Includes configurable toggle shortcut and mouse sensitivity settings.
+- **Pano Senkronizasyonu:** One-click clipboard sync toggle directly in the tray menu.
+
+### Tray Menu & OSD / Tepsi Menüsü ve OSD
+- **Compact Win32 Menu:** Keeps the menu narrow and readable with cached refreshes (no extra pings on re-open).
+- **Clean Header Identity:** Displays device alias or model name in the top status line; IP addresses stay inside **Cihazlar**.
+- **Dynamic Device Counter:** Shows the active device count (`0–4+`) in the **Cihazlar** left gutter.
+- **Smart Re-Open:** Toggles keep the menu open via standard `TrackPopupMenu` re-open; **Sıfırla ve Yeniden Başlat...** and **Çıkış** close immediately.
+- **Centered Mute OSD:** Opens centered on the active/primary monitor's working area without stealing focus.
+
+### System Integration & Recovery / Sistem Entegrasyonu ve Kurtarma
+- **Otomatik Bağlan:** Automatically reconnects to the last active device.
+- **Başlangıçta Çalıştır:** Runs silently at Windows startup via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- **Sıfırla ve Yeniden Başlat...:** Quickly resets the ADB/stream pipeline when needed.
+- **Auto-Reconnect:** Recovers automatically after Wi-Fi drops.
 
 ---
 
