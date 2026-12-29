@@ -152,7 +152,7 @@
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release
-
+```
 ---
 
 ## 📜 License & Third-Party Notices / Lisans ve Üçüncü Taraf
