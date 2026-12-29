@@ -8,7 +8,7 @@
 *Android cihazların ses, klavye/fare girdisi ve pano içeriğini Windows görev çubuğuna aktaran kablosuz tepsi uygulaması.*
 
 [![License](https://img.shields.io/badge/License-GPLv3-dc2626?style=flat-square)](https://github.com/sedatkrmn/WaveTray/blob/main/LICENSE)
-[![Release](https://img.shields.io/github/v/release/sedatkrmn/DroidTray?label=Release&color=dc2626&style=flat-square)](https://github.com/sedatkrmn/DroidTray/releases)
+[![Release](https://img.shields.io/github/v/release/sedatkrmn/DroidTray?label=Release&color=dc2626&style=flat-square)](https://github.com/sedatkrmn/WaveTray/releases)
 [![Downloads](https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?label=Downloads&color=dc2626&style=flat-square)](https://github.com/sedatkrmn/WaveTray/releases)
 [![Stars](https://img.shields.io/github/stars/sedatkrmn/DroidTray?color=dc2626&style=flat-square)](https://github.com/sedatkrmn/DroidTray/stargazers)
 [![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/DroidTray?label=Last%20Commit&color=dc2626&style=flat-square)](https://github.com/sedatkrmn/DroidTray/commits)
