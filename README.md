@@ -7,14 +7,15 @@
 **Wireless Android-to-Windows audio, keyboard/mouse input, and clipboard receiver for the Windows system tray.**  
 *Android cihazların ses, klavye/fare girdisi ve pano içeriğini Windows görev çubuğuna aktaran kablosuz tepsi uygulaması.*
 
-[![License](https://img.shields.io/github/license/sedatkrmn/DroidTray?label=License)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
-[![Release](https://img.shields.io/github/v/release/sedatkrmn/DroidTray?label=Release)](https://github.com/sedatkrmn/DroidTray/releases)
-[![Downloads](https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?label=Downloads)](https://github.com/sedatkrmn/DroidTray/releases)
-[![Stars](https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=flat)](https://github.com/sedatkrmn/DroidTray/stargazers)  
-[![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/DroidTray?label=Last%20Commit)](https://github.com/sedatkrmn/DroidTray/commits)
-[![Issues](https://img.shields.io/github/issues/sedatkrmn/DroidTray?label=Issues)](https://github.com/sedatkrmn/DroidTray/issues)
-![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0078D6?logo=windows&logoColor=white)
+[![License](https://img.shields.io/badge/License-Apache--2.0-red?style=flat-square)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/sedatkrmn/DroidTray?label=Release&color=e53935&style=flat-square)](https://github.com/sedatkrmn/DroidTray/releases)
+[![Downloads](https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?label=Downloads&color=d32f2f&style=flat-square)](https://github.com/sedatkrmn/DroidTray/releases)
+[![Stars](https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=flat-square&color=c62828)](https://github.com/sedatkrmn/DroidTray/stargazers)
+[![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/DroidTray?label=Last%20Commit&color=b71c1c&style=flat-square)](https://github.com/sedatkrmn/DroidTray/commits)
+[![Issues](https://img.shields.io/github/issues/sedatkrmn/DroidTray?label=Issues&color=ff1744&style=flat-square)](https://github.com/sedatkrmn/DroidTray/issues)
+![Rust](https://img.shields.io/badge/Language-Rust-orange?style=flat-square&logo=rust&logoColor=white)
+![Android](https://img.shields.io/badge/Android-11%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)
 
 <img src="SystemTray.png" alt="DroidTray System Tray States" width="520" />
 
