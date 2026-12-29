@@ -1,297 +1,148 @@
-&#x20;\<div align="center">
+<div align="center">
 
-\<img src="logo.png" alt="WaveTray Logo" width="120" />
+<img src="logo.png" alt="DroidTray Logo" width="120" />
 
-# WaveTray
+# DroidTray
 
-**Wireless Android-to-Windows Audio, Keyboard/Mouse Input & Clipboard Receiver**
+**Wireless Android-to-Windows Audio, Keyboard/Mouse Input & Clipboard Receiver**  
+*Android cihazların sesini, klavye/fare girdisini ve pano içeriğini kablosuz olarak Windows'a aktaran hafif sistem tepsisi uygulaması.*
 
-Android cihazların sesini, klavye/fare girdisini ve pano içeriğini kablosuz olarak Windows'a aktaran hafif sistem tepsisi uygulaması.
+<p>
+  <a href="https://github.com/sedatkrmn/DroidTray/releases/latest">
+    <img src="https://img.shields.io/github/v/release/sedatkrmn/DroidTray?style=for-the-badge&label=Latest%20Release&color=dc2626" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/sedatkrmn/DroidTray/releases">
+    <img src="https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?style=for-the-badge&label=Downloads&color=dc2626" alt="Downloads" />
+  </a>
+  <a href="https://github.com/sedatkrmn/DroidTray/stargazers">
+    <img src="https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=for-the-badge&label=Stars&color=dc2626" alt="Stars" />
+  </a>
+  <a href="https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE">
+    <img src="https://img.shields.io/badge/License-GPLv3-dc2626?style=for-the-badge" alt="License" />
+  </a>
+</p>
 
-\<p>
-\<a href="[https://github.com/sedatkrmn/WaveTray/releases/latest](https://github.com/sedatkrmn/WaveTray/releases/latest)">\<img src="[https://img.shields.io/github/v/release/sedatkrmn/WaveTray?style=for-the-badge&label=Latest%20Release](https://img.shields.io/github/v/release/sedatkrmn/WaveTray?style=for-the-badge\&label=Latest%20Release)" />\</a>
-\<a href="[https://github.com/sedatkrmn/WaveTray/releases](https://github.com/sedatkrmn/WaveTray/releases)">\<img src="[https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?style=for-the-badge&label=Downloads](https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?style=for-the-badge\&label=Downloads)" />\</a>
-\<a href="[https://github.com/sedatkrmn/WaveTray/stargazers](https://github.com/sedatkrmn/WaveTray/stargazers)">\<img src="[https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=for-the-badge&label=Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=for-the-badge\&label=Stars)" />\</a>
-\<a href="LICENSE">\<img src="[https://img.shields.io/github/license/sedatkrmn/WaveTray?style=for-the-badge&label=License](https://img.shields.io/github/license/sedatkrmn/WaveTray?style=for-the-badge\&label=License)" />\</a>
-\</p>
+<p>
+  <a href="https://github.com/sedatkrmn/DroidTray/releases">
+    <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 / 11" />
+  </a>
+  <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 11+" />
+  <img src="https://img.shields.io/badge/Language-Rust-DEA584?style=for-the-badge&logo=rust&logoColor=black" alt="Rust" />
+  <img src="https://img.shields.io/badge/Architecture-x64-dc2626?style=for-the-badge" alt="x64" />
+</p>
 
-\<p>
-\<a href="[https://github.com/sedatkrmn/WaveTray/releases](https://github.com/sedatkrmn/WaveTray/releases)">\<img src="[https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)" />\</a>
-\<img src="[https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white](https://img.shields.io/badge/Android-11%2B-3DDC84?style=for-the-badge\&logo=android\&logoColor=white)" />
-\<img src="[https://img.shields.io/badge/Architecture-x64-555555?style=for-the-badge](https://img.shields.io/badge/Architecture-x64-555555?style=for-the-badge)" />
-\</p>
+<img src="SystemTray.png" alt="DroidTray System Tray Interface" width="600" />
 
-\<img src="SystemTray.png" alt="WaveTray System Tray Interface" width="600" />
-
-\</div>
+</div>
 
 ---
 
-## 🎯 Overview
+## 🎯 Overview / Genel Bakış
 
-**WaveTray** brings Android audio streaming, keyboard/mouse input, and clipboard synchronization to Windows through a compact native system tray application.
+**DroidTray** brings Android audio streaming, keyboard/mouse input, and clipboard synchronization to Windows through a compact native system tray application. Built with Rust, powered by `adb` and `scrcpy-server`, it runs over your local network.
 
-Built with **Rust**, powered by `adb` and `scrcpy-server`, and designed to work over your local network.
+**Türkçe:** DroidTray; Android sesini, klavye/fare kontrolünü ve pano senkronizasyonunu tek bir kompakt Windows tepsi uygulamasında birleştirir. Yerel ağ üzerinden `adb` ve `scrcpy-server` kullanır.
 
-**Türkçe:** WaveTray; Android sesini, klavye/fare kontrolünü ve pano senkronizasyonunu tek bir kompakt Windows uygulamasında birleştirir. Yerel ağ üzerinden ADB ve scrcpy-server kullanır.
+---
 
-## ✨ Features
+## ✨ Features / Özellikler
 
-### 🔊 Audio & Latency
-
+### 🔊 Audio & Latency / Ses ve Gecikme
 - **WASAPI Audio Output:** Direct Windows audio output using lock-free ring buffers (`rtrb`).
-- **Multiple Codecs:** Automatic, Opus, AAC, FLAC and RAW (PCM).
+- **Multiple Codecs:** `Otomatik`, `Opus`, `AAC`, `FLAC`, and `RAW` (PCM).
 - **Smart Auto Selection:**
-  - Bluetooth: At least 35 ms buffer + AAC.
-  - USB / Wi-Fi (≤50 ms): Opus + 10 ms buffer.
-  - Weak Wi-Fi: 60 ms + AAC, with RAW fallback if AAC fails.
-- **Adjustable Buffer:** Low (10 ms), Standard (20 ms), Stable (50 ms) and custom values (5–200 ms).
+  - Bluetooth active on phone: at least `35 ms` buffer + `AAC`.
+  - USB / Wi-Fi (`≤50 ms`): `Opus` + `10 ms` buffer (expands if stuttering).
+  - Weak Wi-Fi: `60 ms` + `AAC`, with `RAW` fallback if `AAC` fails.
+- **Buffer Profiles:** `10ms (düşük)`, `20ms (standart)`, `50ms (kararlı)`, and custom range (`5–200 ms`).
 - **Audio-Reactive RGB Equalizer:** Live audio visualization directly in the system tray icon.
 
-### ⌨️ Keyboard, Mouse & Clipboard
+### ⌨️ Keyboard, Mouse & Clipboard / Klavye, Fare ve Pano
+- **Focus Handoff:** Switch keyboard and mouse control to Android with `Ctrl+Shift+Space`; return to Windows with `Ctrl+Alt+Esc`.
+- **Input Modes:** `Otomatik` tries `UHID` first and falls back to `SDK` (keyboard-only; Turkish characters may be limited). `mouse=sdk` is not forced, and no special `Fn` workarounds are added.
+- **Mouse Sensitivity:** `Otomatik` (Windows pointer speed + screen ratio), `Varsayılan` (raw `1:1`), or `Özel` (`0.10–5.00`).
+- **Pano Senkronizasyonu:** Syncs Android clipboard to Windows; when focused on Android, `Ctrl+V` pastes Windows clipboard text. Turning it off disables both directions.
 
-- **Focus Handoff:** Switch keyboard and mouse control to Android using `Ctrl+Shift+Space`.
-- **Return to Windows:** `Ctrl+Alt+Esc`.
-- **Input Modes:**
-  - Automatic: Tries UHID first and falls back to SDK.
-  - SDK: Keyboard-only mode; Turkish characters may be limited.
-- **Mouse Sensitivity:**
-  - Automatic: Windows pointer speed + screen ratio.
-  - Default: Raw 1:1.
-  - Custom: Adjustable from 0.10 to 5.00.
-- **Clipboard Synchronization:** Android clipboard transfers to Windows. When Android has input focus, `Ctrl+V` pastes Windows clipboard text.
-- Disabling clipboard synchronization disables both directions.
-
-### 🖥️ System Tray & Interface
-
-- Native Win32 context menu.
-- Unified status line displaying:
-  - Connection status.
-  - Device alias or model.
-  - Input connection path.
-  - Active audio codec.
-  - Connection ping.
-- IP addresses and serial numbers are displayed only in the Devices menu.
-- Dynamic connected-device counter.
-- Background ping updates every 10 seconds using a shared cache.
-- Manual device scanning through Refresh.
-- Menu remains open when changing settings.
-- Dark mode support.
-- Automatic Turkish / English interface detection.
-- Non-intrusive mute notifications without stealing focus.
-
-### 📱 Device Management & Connection
-
-- USB and Wi-Fi device support.
-- Multiple device management.
-- Device renaming and removal.
-- Connection status indicators:
-  - 🟢 Green: ≤50 ms.
-  - 🟠 Orange: 51–100 ms or fluctuating.
-  - 🔴 Red: >100 ms or no response.
-- Single controller thread for serialized connection and reconnection.
-- Automatic USB-to-Wi-Fi transition.
-- USB connection prepares port `5555` for wireless access.
-- Automatic reconnection support.
-- Optional Windows startup entry.
-- Session recovery and ADB process management.
+### 🖥️ System Tray & Interface / Tepsi Menüsü ve Arayüz
+- **Native Win32 Context Menu:** Standard Win32 menu without owner-draw popups.
+- **Unified Status Line:** Shows status dot, device alias or model, input path, codec, and ping (`∞` on USB). IP addresses and serial numbers stay inside **Cihazlar**.
+- **Device Management:** USB and Wi-Fi support, dynamic device counter, inline rename (`✎`), remove (`✕`), and ping dots (`≤50 ms` green, `51–100 ms` / fluctuating orange, `>100 ms` / no response red).
+- **Cached Refreshes & Re-Open:** Background ping updates every `10s` from a shared cache; opening/re-opening the menu does not trigger extra scans. Toggling settings keeps the menu open; **Sıfırla ve Yeniden Başlat...** and **Çıkış** close immediately.
+- **Controller & Recovery:** Single controller thread with an event queue for serialized connect/reconnect, automatic USB-to-Wi-Fi transition, dark mode, TR/EN auto-detection, and `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` startup option.
+- **Notifications / OSD:** Mute shortcut OSD appears centered on the active/primary monitor's working area without stealing focus; middle-click mute/unmute feedback appears next to the cursor.
 
 ---
 
-## 🎨 System Tray States
+## 🎨 System Tray States & Controls / Durumlar ve Kontroller
 
-| Icon | Status     | Description                                       |
-| :--: | ---------- | ------------------------------------------------- |
-|  🔴  | Waiting    | No device detected.                               |
-|  🔵  | Ready      | Device detected and ready to connect.             |
-|  🟠  | Connecting | Connecting or reconnecting.                       |
-|  🟢  | Connected  | Connected but muted or audio disabled.            |
-|  🌈  | Streaming  | Audio actively streaming with live RGB equalizer. |
+| Icon / Simge | State / Durum | Description / Açıklama |
+| :--- | :--- | :--- |
+| 🔴 | Waiting (Bekleniyor) | No device detected yet. |
+| 🔵 | Ready (Mavi) | Device ready; left-click to start streaming. |
+| 🟠 | Connecting (Turuncu) | Connecting or attempting automatic reconnection. |
+| 🟢 | Connected (Sabit Yeşil) | Connected and silent/muted, or connected with keyboard/mouse only (audio off). |
+| 🌈 | Streaming (RGB) | Audio actively streaming with live RGB equalizer. |
 
-### Mouse Controls
+| Action / Hareket | Function / İşlev |
+| :--- | :--- |
+| **Left Click** | Connect / Disconnect |
+| **Middle Click** | Mute / Unmute (notification next to cursor) |
+| **Scroll Up / Down** | Volume `+5%` / `-5%` |
+| **Right Click** | Open tray menu |
 
-| Action       | Function              |
-| ------------ | --------------------- |
-| Left Click   | Connect / Disconnect  |
-| Middle Click | Mute / Unmute         |
-| Scroll Up    | Increase volume by 5% |
-| Scroll Down  | Decrease volume by 5% |
-| Right Click  | Open settings menu    |
-
-**Additional behavior:**
-
-- Manual disconnect stops automatic reconnection after connection drops.
-- USB cable insertion/removal can still trigger automatic connection if enabled.
+- Manual disconnect stops automatic reconnection after drops; plugging/unplugging the USB cable can still trigger **Otomatik Bağlan** if enabled.
 - Left-click off/on applies Bluetooth or network changes during an active session.
 
 ---
 
-## 🚀 Installation & Setup
+## 🚀 Installation & Setup / Kurulum
 
-### 1. Download
+<p align="center">
+  <a href="https://github.com/sedatkrmn/DroidTray/releases/latest">
+    <img src="https://img.shields.io/badge/Download-Windows%20Release-dc2626?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
+  </a>
+</p>
 
-Download the latest Windows executable:
+1. Download **`DroidTray.exe`** from [Releases](https://github.com/sedatkrmn/DroidTray/releases/latest) and launch it.
+2. On Android, enable **Developer Options > USB Debugging** (*USB Hata Ayıklama*).
+3. Connect via USB for the initial handshake, approve the prompt, wait for *"Cihaz Hazır!"* (port `5555` is prepared for wireless use), then unplug to continue over Wi-Fi.
+4. *(Optional — Manual IP)* In **Cihazlar**, enter an **IPv4 address only** (no port field; port `5555` is fixed). Requires prior USB initialization.
+5. Enable **Otomatik Bağlan** and **Başlangıçta Çalıştır** as needed, or left-click the blue tray icon.
 
-\<p align="center"> \<a href="[https://github.com/sedatkrmn/WaveTray/releases/latest](https://github.com/sedatkrmn/WaveTray/releases/latest)"> \<img src="[https://img.shields.io/badge/Download-Windows%20Release-0078D6?style=for-the-badge&logo=windows&logoColor=white](https://img.shields.io/badge/Download-Windows%20Release-0078D6?style=for-the-badge\&logo=windows\&logoColor=white)" /> \</a> \</p>
-
-Download `DroidTray.exe` from the Releases page and launch it.
-
-### 2. Enable USB Debugging
-
-On your Android device:
-
-1. Open Settings.
-2. Go to Developer Options.
-3. Enable USB Debugging.
-4. Connect your phone to your PC using a USB cable.
-5. Approve the USB debugging authorization prompt.
-
-### 3. Establish Wireless Connection
-
-- WaveTray configures port `5555` for wireless access.
-- Wait for the **"Cihaz Hazır!"** notification.
-- Disconnect the USB cable.
-- The device can now continue over Wi-Fi.
-
-### 4. Optional: Manual IP Connection
-
-Open the **Devices** submenu and enter your phone's IPv4 address.
-
-- IPv4 address only.
-- Port entry is not supported.
-- Port `5555` is fixed.
-- USB initialization is required before using manual IP.
-
-### 5. Enable Automatic Connection
-
-Enable:
-
-- **Otomatik Bağlan:** Automatically reconnect devices.
-- **Başlangıçta Çalıştır:** Launch with Windows.
-
-Alternatively, left-click the blue system tray icon to start streaming.
-
-### Important Notes
-
-- PC and Android must be connected to the same local Wi-Fi network.
-- Rebooting the phone may require reconnecting through USB to reopen port `5555`.
-- For Turkish characters in UHID mode, select a Turkish physical keyboard layout in Android settings.
+**Notes:** Same local Wi-Fi network required; phone reboots may require a one-time USB reconnect; for Turkish characters in `UHID`, select a Turkish physical keyboard layout in Android.
 
 ---
 
-## ⚙️ Requirements & Limitations
+## ⚙️ Requirements & Limitations / Gereksinimler ve Sınırlamalar
 
-| Component     | Requirement                      |
-| ------------- | -------------------------------- |
-| Windows       | Windows 10 / 11                  |
-| Architecture  | x64                              |
-| Android       | Android 11+                      |
-| Connection    | USB initialization + local Wi-Fi |
-| ADB           | Android Debug Bridge             |
-| Audio         | WASAPI                           |
-| Wireless Port | TCP 5555                         |
+| Component | Requirement |
+| :--- | :--- |
+| **Windows** | Windows 10 / 11 (`x64`) |
+| **Android** | Android 11+ (same local Wi-Fi) |
+| **ADB / Port** | Android Debug Bridge, TCP `5555` |
+| **Audio** | WASAPI |
 
-### Known Limitations
-
-- **Wireless Pairing:** Android 11 wireless debugging pairing-code flow is not supported in version 1.3.0.
-- **USB Required:** Initial USB debugging authorization is required.
-- **Fixed Port:** Manual IP connections always use port `5555`.
-- **AOA Mode:** Android Open Accessory mode is unavailable because ADB holds the USB interface on Windows.
-- **Audio Latency:** Depends on Wi-Fi quality, codec and buffer configuration. Competitive gaming latency has not yet been benchmarked on real hardware.
-- **DRM:** Some DRM-protected applications may restrict audio capture.
-- **SmartScreen:** Unsigned community builds may trigger Windows SmartScreen warnings. Verify releases before running.
+- **No Wireless Pairing:** Android 11 wireless debugging pairing-code flow is not supported in `1.3.0`.
+- **USB First:** Initial USB debugging authorization is required; manual IP alone is not a first-time setup.
+- **No AOA Mode:** Unavailable on Windows because ADB holds the USB interface.
+- **Latency & DRM:** Audio latency depends on Wi-Fi quality, codec, and buffer settings (not yet benchmarked on real hardware for competitive gaming). Some DRM-protected apps may block audio capture.
+- **SmartScreen:** Unsigned community builds may trigger Windows SmartScreen warnings.
 
 ---
 
-## 🔧 Troubleshooting
+## 🔧 Troubleshooting / Sorun Giderme
 
-| Problem                   | Solution                                                                    |
-| ------------------------- | --------------------------------------------------------------------------- |
-| Device not detected       | Check USB debugging authorization and reconnect via USB.                    |
-| Wireless connection fails | Verify that port `5555` is available and both devices use the same network. |
-| No audio                  | Check the Windows default playback device.                                  |
-| Audio stuttering          | Try 20 ms or 50 ms buffer profiles.                                         |
-| Audio codec failure       | Switch to another codec.                                                    |
-| Leftover processes        | Use Reset & Restart or Exit to clean up ADB / scrcpy processes.             |
-
-### Log Files
-
-For diagnostics, check:
-
-```text
-%LOCALAPPDATA%\DroidTray\DroidTray.log
-```
-
-When reporting a bug, include the log file whenever possible.
+- **Device not detected:** Verify USB debugging authorization and reconnect via USB to reopen port `5555`.
+- **Wireless connection fails:** Confirm port `5555` and same-network access.
+- **No audio / stutter:** Check Windows default playback device, try `20ms (standart)` / `50ms (kararlı)`, or switch codecs.
+- **Leftover processes:** Use **Sıfırla ve Yeniden Başlat...** or **Çıkış** to clean up `adb` / `scrcpy` processes.
+- **Logs:** `%LOCALAPPDATA%\DroidTray\DroidTray.log`
 
 ---
 
-## 🛠️ Build from Source
-
-### Requirements
-
-- Rust toolchain.
-- Windows MSVC toolchain (listed target; not yet tested with the 1.3.0 release build).
-- PowerShell.
-- Required ADB and scrcpy-server assets.
-
-### Build
+## 🛠️ Build from Source / Kaynak Koddan Derleme
 
 ```powershell
-# Fetch required assets
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
-
-# Run tests
 cargo test
-
-# Build release
 cargo build --release
-```
-
-Output:
-
-```text
-target\release\DroidTray.exe
-```
-
-**Build note:** Version 1.3.0 release binaries were cross-compiled on Linux using GNU tools. Windows MSVC has not yet been tested.
-
----
-
-## 📜 License & Third-Party Notices
-
-WaveTray is licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
-
-| Component                        | License            |
-| -------------------------------- | ------------------ |
-| WaveTray                         | GPL-3.0            |
-| Android SDK Platform-Tools (ADB) | Apache License 2.0 |
-| Genymobile scrcpy-server         | Apache License 2.0 |
-
-See the [LICENSE](LICENSE) file for details.
-
----
-
-## ⭐ Support the Project
-
-If you find WaveTray useful:
-
-- ⭐ Star this repository.
-- 🐛 Report bugs through GitHub Issues.
-- 💡 Suggest new features.
-- 🔄 Share the project.
-
-\<p align="center">
-\<a href="[https://github.com/sedatkrmn/WaveTray/stargazers](https://github.com/sedatkrmn/WaveTray/stargazers)">
-\<img src="[https://img.shields.io/badge/⭐\_Star-WaveTray-yellow?style=for-the-badge](https://img.shields.io/badge/⭐_Star-WaveTray-yellow?style=for-the-badge)" />
-\</a>
-\<a href="[https://github.com/sedatkrmn/WaveTray/issues](https://github.com/sedatkrmn/WaveTray/issues)">
-\<img src="[https://img.shields.io/badge/Report-a_Bug-red?style=for-the-badge&logo=github](https://img.shields.io/badge/Report-a_Bug-red?style=for-the-badge\&logo=github)" />
-\</a>
-\</p>
-
-\<div align="center">
-
-**WaveTray — Android connectivity, directly from your Windows system tray.**
-
-\</div>
