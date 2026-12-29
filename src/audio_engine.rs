@@ -29,12 +29,11 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::controller::Shared;
+use crate::decode::{self, Codec, Decoder};
 use crate::i18n::{self, t};
 use crate::jitter::{JitterBuffer, CHANNELS, SAMPLE_RATE};
 use crate::system;
 
-/// scrcpy'nin "raw" codec kimliği: ASCII "\0raw".
-const CODEC_RAW: [u8; 4] = *b"\0raw";
 const RING_SAMPLES: usize = SAMPLE_RATE * CHANNELS; // en fazla 1 sn
 
 pub struct AudioSession {
@@ -47,7 +46,15 @@ pub struct AudioSession {
 ///
 /// `adb forward` sunucu henüz dinlemiyorken de bağlantıyı kabul edip kapatır,
 /// bu yüzden "dummy byte" okunana kadar yeniden denenir.
-pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
+/// (ses soketi, kontrol soketi) döndürür. İkisi de istenirse ses başlığı ancak
+/// kontrol soketi bağlandıktan sonra gelir. Ses yoksa ilk soket kontroldür.
+pub fn handshake(
+    addr: SocketAddr,
+    audio: bool,
+    control: bool,
+    expected: Codec,
+    cancel: &AtomicBool,
+) -> Result<(Option<TcpStream>, Option<TcpStream>)> {
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut stream = loop {
         ensure!(
@@ -71,6 +78,14 @@ pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
         thread::sleep(Duration::from_millis(100));
     };
 
+    if !audio {
+        return Ok((None, Some(stream)));
+    }
+    let control = if control {
+        Some(TcpStream::connect_timeout(&addr, Duration::from_secs(2))?)
+    } else {
+        None
+    };
     stream.set_read_timeout(Some(Duration::from_secs(6)))?;
     let mut codec = [0u8; 4];
     stream.read_exact(&mut codec).context(t(
@@ -78,7 +93,7 @@ pub fn handshake(addr: SocketAddr, cancel: &AtomicBool) -> Result<TcpStream> {
         "could not read the audio header",
     ))?;
     match codec {
-        CODEC_RAW => Ok(stream),
+        id if id == expected.id() => Ok((Some(stream), control)),
         [0, 0, 0, 0] => bail!(t(
             "telefon sesi yakalayamadı (Android 11'de ekran kilidi açık olmalı)",
             "the phone could not capture audio (on Android 11 the screen must be unlocked)"
@@ -94,6 +109,7 @@ impl AudioSession {
     /// `on_end` yalnızca akış kendiliğinden koparsa çağrılır.
     pub fn start(
         socket: TcpStream,
+        codec: Codec,
         shared: Arc<Shared>,
         on_end: impl FnOnce(String) + Send + 'static,
     ) -> Result<Self> {
@@ -120,7 +136,10 @@ impl AudioSession {
         session
             .threads
             .push(thread::Builder::new().name("net".into()).spawn(move || {
-                let reason = receive(reader, producer, &stop);
+                let reason = match codec {
+                    Codec::Raw => receive(reader, producer, &stop),
+                    _ => receive_encoded(reader, codec, producer, &stop),
+                };
                 if !stop.load(Ordering::Relaxed) {
                     on_end(reason);
                 }
@@ -166,6 +185,59 @@ fn receive(mut socket: TcpStream, mut ring: Producer<i16>, stop: &AtomicBool) ->
     "durduruldu".into()
 }
 
+/// Paketleri çözer. Bozuk tek paket atlanır; art arda hata akışı bitirir.
+fn receive_encoded(
+    socket: TcpStream,
+    codec: Codec,
+    mut ring: Producer<i16>,
+    stop: &AtomicBool,
+) -> String {
+    let mut input = std::io::BufReader::new(socket);
+    let mut data = Vec::new();
+    let mut decoder = None;
+    let mut failures = 0;
+
+    while !stop.load(Ordering::Relaxed) {
+        let config = match decode::read_packet(&mut input, &mut data) {
+            Ok(config) => config,
+            Err(e) => return e.to_string(),
+        };
+        if config {
+            match Decoder::new(codec, &data) {
+                Ok(d) => decoder = Some(d),
+                Err(e) => return format!("{}: {e:#}", codec.label()),
+            }
+            continue;
+        }
+        // Opus yapılandırma paketi beklemeden de çözülebilir.
+        if decoder.is_none() {
+            match Decoder::new(codec, &[]) {
+                Ok(d) => decoder = Some(d),
+                Err(e) => return format!("{}: {e:#}", codec.label()),
+            }
+        }
+        let Some(active) = decoder.as_mut() else {
+            continue;
+        };
+        match active.decode(&data) {
+            Ok(pcm) => {
+                failures = 0;
+                let samples = pcm.len().min(ring.slots() / CHANNELS * CHANNELS);
+                for &sample in &pcm[..samples] {
+                    let _ = ring.push(sample);
+                }
+            }
+            Err(e) => {
+                failures += 1;
+                if failures > 50 {
+                    return format!("{}: {e:#}", codec.label());
+                }
+            }
+        }
+    }
+    "durduruldu".into()
+}
+
 fn render_thread(mut ring: Consumer<i16>, shared: &Shared, stop: &AtomicBool) {
     // SAFETY: COM bu iş parçacığında açılıp aynı iş parçacığında kapatılıyor;
     // tüm COM nesneleri play() içinde yaşayıp CoUninitialize'dan önce bırakılıyor.
@@ -176,7 +248,7 @@ fn render_thread(mut ring: Consumer<i16>, shared: &Shared, stop: &AtomicBool) {
         }
         let mut task = 0u32;
         let mmcss = AvSetMmThreadCharacteristicsW(w!("Pro Audio"), &mut task);
-        let mut jitter = JitterBuffer::new(shared.buffer());
+        let mut jitter = JitterBuffer::new(shared.effective_buffer());
 
         // Aygıt değişirse (kulaklık takma vb.) akış yeniden açılır.
         while !stop.load(Ordering::Relaxed) {
@@ -295,7 +367,7 @@ unsafe fn play(
             // SAFETY: WASAPI, istenen biçimde `frames` karelik yazılabilir alan verir.
             let out =
                 std::slice::from_raw_parts_mut(data.cast::<i16>(), frames as usize * CHANNELS);
-            jitter.set_mode(shared.buffer());
+            jitter.set_mode(shared.effective_buffer());
             jitter.render(ring, out);
             let volume = shared.volume();
             // Sessizdeyken ekolayzır da durur.
@@ -337,7 +409,16 @@ mod tests {
 
     #[test]
     fn handshake_retries_and_leaves_pcm_in_stream() {
-        let mut s = handshake(fake_server(CODEC_RAW), &AtomicBool::new(false)).unwrap();
+        let (s, control) = handshake(
+            fake_server(Codec::Raw.id()),
+            true,
+            false,
+            Codec::Raw,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        let mut s = s.unwrap();
+        assert!(control.is_none());
         let mut pcm = [0u8; 4];
         s.read_exact(&mut pcm).unwrap();
         assert_eq!(pcm, [1, 0, 2, 0]);
@@ -365,8 +446,40 @@ mod tests {
         assert_eq!(s, [0; 5]);
     }
 
+    /// Gerçek sunucu gibi: kontrol soketi kabul edilmeden ses başlığı gelmez.
+    #[test]
+    fn handshake_opens_control_before_the_header() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut audio, _) = listener.accept().unwrap();
+            audio.write_all(&[0]).unwrap();
+            let (_control, _) = listener.accept().unwrap();
+            audio.write_all(&Codec::Raw.id()).unwrap();
+            thread::sleep(Duration::from_millis(200));
+        });
+        let (_, control) =
+            handshake(addr, true, true, Codec::Raw, &AtomicBool::new(false)).unwrap();
+        assert!(control.is_some());
+    }
+
+    #[test]
+    fn handshake_without_audio_uses_first_socket_for_control() {
+        let addr = fake_server(Codec::Raw.id());
+        let (audio, control) =
+            handshake(addr, false, true, Codec::Raw, &AtomicBool::new(false)).unwrap();
+        assert!(audio.is_none() && control.is_some());
+    }
+
     #[test]
     fn handshake_reports_capture_failure() {
-        assert!(handshake(fake_server([0; 4]), &AtomicBool::new(false)).is_err());
+        assert!(handshake(
+            fake_server([0; 4]),
+            true,
+            false,
+            Codec::Raw,
+            &AtomicBool::new(false)
+        )
+        .is_err());
     }
 }

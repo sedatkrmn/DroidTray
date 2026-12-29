@@ -1,4 +1,4 @@
-//! Gömülecek dosyaları denetler; WaveTray.ico, manifest ve sürüm kaynağını üretir.
+//! Gömülecek dosyaları denetler; DroidTray.ico, manifest ve sürüm kaynağını üretir.
 
 use std::env;
 use std::fs;
@@ -11,7 +11,7 @@ const ICON_SIZES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 
 const MANIFEST: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="WaveTray" version="@VERSION@.0"/>
+  <assemblyIdentity type="win32" name="DroidTray" version="@VERSION@.0"/>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls"
@@ -63,9 +63,9 @@ fn main() {
 
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     let version = env::var("CARGO_PKG_VERSION").expect("sürüm");
-    let icon = out.join("WaveTray.ico");
-    let manifest = out.join("WaveTray.manifest");
-    let rc = out.join("WaveTray.rc");
+    let icon = out.join("DroidTray.ico");
+    let manifest = out.join("DroidTray.manifest");
+    let rc = out.join("DroidTray.rc");
 
     fs::write(&icon, build_ico()).expect("ico yazılamadı");
     fs::write(&manifest, MANIFEST.replace("@VERSION@", &version)).expect("manifest yazılamadı");
@@ -80,6 +80,7 @@ fn main() {
 fn resource_script(icon: &Path, manifest: &Path, version: &str) -> String {
     let quote = |p: &Path| p.display().to_string().replace('\\', "/");
     let numeric = format!("{},0", version.replace('.', ","));
+    let file_version = format!("{version}.0");
     format!(
         r#"1 ICON "{icon}"
 1 24 "{manifest}"
@@ -94,11 +95,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "WaveTray"
-            VALUE "ProductName", "WaveTray"
-            VALUE "InternalName", "WaveTray"
-            VALUE "OriginalFilename", "WaveTray.exe"
-            VALUE "FileVersion", "{version}"
+            VALUE "FileDescription", "DroidTray"
+            VALUE "ProductName", "DroidTray"
+            VALUE "InternalName", "DroidTray"
+            VALUE "OriginalFilename", "DroidTray.exe"
+            VALUE "FileVersion", "{file_version}"
             VALUE "ProductVersion", "{version}"
         END
     END

@@ -1,20 +1,21 @@
-//! Tepsi simgesi (kod içinde çizilir), durum ipuçları ve sağ tık menüsü.
+//! Tepsi simgesi (kod içinde çizilir), animasyon ve bilgi kutusu.
+//! Sağ tık menüsü `menu` modülündedir.
 
 use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, KillTimer, SetTimer, SM_CXSMICON};
 
-use crate::config::Config;
+use crate::config::{Config, Target};
 use crate::controller::{Status, UiState};
 use crate::i18n::{self, t};
 use crate::icon_art::{self, Equalizer, Heights, Paint, FULL};
-use crate::jitter::BufferMode;
+use crate::menu;
 use crate::osd;
-use crate::system;
+use crate::ping::Monitor;
 use crate::usb_watcher::Waker;
 use crate::wheel;
 
@@ -25,10 +26,8 @@ pub enum Action {
     ToggleMute,
     /// Fare tekerleği çentikleri (yukarı pozitif).
     Scroll(i32),
-    Buffer(BufferMode),
-    AutoConnect(bool),
-    Autostart(bool),
-    Quit,
+    /// Sağ tık: menüyü aç.
+    Menu,
 }
 
 /// Yalnızca yeşil ve sesi açık durumda var olan iş parçacığı zamanlayıcısı.
@@ -64,34 +63,13 @@ pub struct Tray {
     icon: TrayIcon,
     state: UiState,
     volume: u8,
-    ip: MenuItem,
-    buffers: [CheckMenuItem; 5],
-    auto_connect: CheckMenuItem,
-    autostart: CheckMenuItem,
-    quit: MenuItem,
+    monitor: Arc<Monitor>,
     clicks: Receiver<TrayIconEvent>,
-    menu_events: Receiver<MenuEvent>,
     animation: Option<Animation>,
 }
 
-fn buffer_modes() -> [(BufferMode, &'static str); 5] {
-    [
-        (
-            BufferMode::Auto,
-            t("Orijinal (Otomatik)", "Original (Automatic)"),
-        ),
-        (
-            BufferMode::Ultra,
-            t("Ultra Düşük (10ms)", "Ultra Low (10ms)"),
-        ),
-        (BufferMode::Low, t("Düşük (20ms)", "Low (20ms)")),
-        (BufferMode::Balanced, t("Dengeli (35ms)", "Balanced (35ms)")),
-        (BufferMode::High, t("Yüksek (50ms)", "High (50ms)")),
-    ]
-}
-
 impl Tray {
-    pub fn new(cfg: &Config, waker: Waker) -> Result<Self> {
+    pub fn new(cfg: &Config, waker: Waker, monitor: Arc<Monitor>) -> Result<Self> {
         // Olay geldiğinde ana döngü mutlaka uyansın diye kanal + uyandırma.
         let (click_tx, clicks) = mpsc::channel();
         TrayIconEvent::set_event_handler(Some(move |e| {
@@ -111,114 +89,129 @@ impl Tray {
                     wheel::disarm();
                     osd::hide();
                 }
-                // Menü, döngü uyanmadan açılır: kutuyu hemen burada kapat.
                 TrayIconEvent::Click {
-                    button: MouseButton::Right,
+                    button,
+                    button_state,
                     ..
-                } => osd::block(),
-                TrayIconEvent::Click { .. } => {
-                    let _ = click_tx.send(e);
-                    waker.wake();
+                } => {
+                    // Menüden önce bilgi kutusunu kapat.
+                    if button == MouseButton::Right {
+                        osd::block();
+                    }
+                    if button_state == MouseButtonState::Up {
+                        let _ = click_tx.send(e);
+                        waker.wake();
+                    }
                 }
                 _ => {}
             }
         }));
-        let (menu_tx, menu_events) = mpsc::channel();
-        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
-            let _ = menu_tx.send(e);
-            waker.wake();
-        })));
-
-        let ip = MenuItem::new(ip_label(cfg.ip.map(|i| i.to_string())), false, None);
-        let buffers = buffer_modes()
-            .map(|(mode, label)| CheckMenuItem::new(label, true, mode == cfg.buffer, None));
-        let buffer_menu = Submenu::new(t("Ses Tamponu (Buffer)", "Audio Buffer"), true);
-        for item in &buffers {
-            buffer_menu.append(item)?;
-        }
-        let auto_connect = CheckMenuItem::new(
-            t("Otomatik Bağlan", "Connect Automatically"),
-            true,
-            cfg.auto_connect,
-            None,
-        );
-        let autostart = CheckMenuItem::new(
-            t("Windows Başlangıcında Çalıştır", "Run at Windows Startup"),
-            true,
-            system::autostart_enabled(),
-            None,
-        );
-        let quit = MenuItem::new(t("Çıkış", "Exit"), true, None);
-
-        let menu = Menu::new();
-        menu.append(&ip)?;
-        menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&buffer_menu)?;
-        menu.append(&auto_connect)?;
-        menu.append(&autostart)?;
-        menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&quit)?;
 
         let state = UiState {
             status: Status::Off,
-            ip: cfg.ip,
-            name: cfg.device_name.clone(),
+            active: cfg.target(),
+            devices: Vec::new(),
+            name: None,
+            control: false,
+            audio: cfg.audio_stream,
+            session: None,
         };
         let icon = TrayIconBuilder::new()
             .with_icon(draw(Paint::Solid(color(state.status)), &FULL)?)
-            .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
             .build()?;
-
         Ok(Self {
             icon,
             state,
             volume: cfg.volume,
-            ip,
-            buffers,
-            auto_connect,
-            autostart,
-            quit,
+            monitor,
             clicks,
-            menu_events,
             animation: None,
         })
     }
 
+    /// Denetleyicinin son bildirdiği durum.
+    pub fn state(&self) -> &UiState {
+        &self.state
+    }
+
+    /// Oturum yeniden kurulacak: denetleyici bildirene dek "bağlanıyor".
+    pub fn mark_restarting(&mut self) {
+        if self.state.status == Status::Streaming {
+            self.state.status = Status::Connecting;
+            self.state.session = None;
+            self.refresh();
+        }
+    }
+
+    /// Silinen cihazı denetleyiciyi beklemeden listeden çıkarır.
+    pub fn forget(&mut self, target: &Target) {
+        self.state.devices.retain(|d| d.target != *target);
+        if self.state.active.as_ref() == Some(target) {
+            (self.state.active, self.state.name, self.state.session) = (None, None, None);
+            self.state.status = Status::Off;
+            self.refresh();
+        }
+    }
+
     pub fn apply(&mut self, state: UiState) {
-        self.ip.set_text(ip_label(state.ip.map(|i| i.to_string())));
         self.state = state;
         self.refresh();
-        // Kutu açıksa (ör. sol tıkla bağlanırken) metni de yenile.
+        self.refresh_osd();
+    }
+
+    /// Kutu açıksa (ör. sol tıkla bağlanırken, ping değişince) metni yenile.
+    pub fn refresh_osd(&self) {
         if osd::visible() {
             self.show_osd(self.state.status == Status::Streaming);
         }
     }
 
-    /// Orta tık ve tekerlek: ortak bilgi kutusunu günceller.
-    pub fn set_volume(&mut self, volume: u8) {
+    /// Ses Aktarımı açıldı/kapandı: oturum yeniden kurulana dek de doğru görünsün.
+    pub fn set_audio(&mut self, on: bool) {
+        self.state.audio = on;
+        self.refresh();
+    }
+
+    /// Kısayolla susturma: simge güncellenir, kutu gösterilmez.
+    pub fn sync_volume(&mut self, volume: u8) {
         let mute_changed = (self.volume == 0) != (volume == 0);
         self.volume = volume;
         if mute_changed {
             self.refresh();
         }
+    }
+
+    /// Orta tık ve tekerlek: ortak bilgi kutusunu günceller.
+    pub fn set_volume(&mut self, volume: u8) {
+        self.sync_volume(volume);
         // Bağlı değilken de yeni yüzde görünsün.
         self.show_osd(true);
     }
 
     /// Üzerine gelme, orta tık ve tekerlek için tek gösterim yolu.
     fn show_osd(&self, with_volume: bool) {
-        let text = if with_volume {
+        let mut text = if with_volume {
             volume_text(&self.state, self.volume)
         } else {
             status_text(&self.state)
         };
+        if let Some(active) = &self.state.active {
+            let health = match active {
+                Target::Wifi(ip) => self.monitor.health().get(ip).copied(),
+                Target::Usb(_) => None,
+            };
+            // USB'de bağlıyken; Wi-Fi'de ölçüm varsa.
+            let usb = matches!(active, Target::Usb(_)) && self.state.status == Status::Streaming;
+            if usb || health.is_some() {
+                text = format!("{text} — {}", menu::detail(active, health));
+            }
+        }
         osd::show(&text);
     }
 
     /// Sabit simgeyi ve animasyon zamanlayıcısını duruma göre ayarlar.
     fn refresh(&mut self) {
-        let live = self.state.status == Status::Streaming && self.volume > 0;
+        let live = self.state.status == Status::Streaming && self.state.audio && self.volume > 0;
         if !live {
             self.animation = None;
         } else if self.animation.is_some() {
@@ -254,16 +247,6 @@ impl Tray {
         }
     }
 
-    pub fn set_buffer(&self, selected: BufferMode) {
-        for (item, (mode, _)) in self.buffers.iter().zip(buffer_modes()) {
-            item.set_checked(mode == selected);
-        }
-    }
-
-    pub fn set_autostart(&self, on: bool) {
-        self.autostart.set_checked(on);
-    }
-
     pub fn poll_actions(&mut self) -> Vec<Action> {
         let mut actions = Vec::new();
         let steps = wheel::take_steps();
@@ -275,38 +258,15 @@ impl Tray {
                 TrayIconEvent::Enter { .. } | TrayIconEvent::Move { .. } if wheel::hovering() => {
                     self.show_osd(self.state.status == Status::Streaming);
                 }
-                TrayIconEvent::Click {
-                    button,
-                    button_state: MouseButtonState::Up,
-                    ..
-                } => match button {
-                    MouseButton::Left => actions.push(Action::Toggle),
-                    MouseButton::Middle => actions.push(Action::ToggleMute),
-                    MouseButton::Right => {}
-                },
+                TrayIconEvent::Click { button, .. } => actions.push(match button {
+                    MouseButton::Left => Action::Toggle,
+                    MouseButton::Middle => Action::ToggleMute,
+                    MouseButton::Right => Action::Menu,
+                }),
                 _ => {}
             }
         }
-        while let Ok(event) = self.menu_events.try_recv() {
-            let id = event.id();
-            if id == self.quit.id() {
-                actions.push(Action::Quit);
-            } else if id == self.auto_connect.id() {
-                actions.push(Action::AutoConnect(self.auto_connect.is_checked()));
-            } else if id == self.autostart.id() {
-                actions.push(Action::Autostart(self.autostart.is_checked()));
-            } else if let Some(i) = self.buffers.iter().position(|b| id == b.id()) {
-                actions.push(Action::Buffer(buffer_modes()[i].0));
-            }
-        }
         actions
-    }
-}
-
-fn ip_label(ip: Option<String>) -> String {
-    match ip {
-        Some(ip) => format!("{}: {ip}", t("Cihaz IP", "Device IP")),
-        None => t("Cihaz: tanıtılmadı", "Device: not paired").into(),
     }
 }
 
@@ -321,6 +281,13 @@ fn color(status: Status) -> [u8; 3] {
 
 /// "<CİHAZ_ADI> bağlandı — Ses %0 (Sessiz)"
 fn volume_text(state: &UiState, volume: u8) -> String {
+    if !state.audio {
+        return format!(
+            "{} — {}",
+            status_text(state),
+            t("Ses aktarımı kapalı", "Audio stream off")
+        );
+    }
     let mut text = format!(
         "{} — {} {}",
         status_text(state),
@@ -336,8 +303,8 @@ fn volume_text(state: &UiState, volume: u8) -> String {
 fn status_text(state: &UiState) -> String {
     match state.status {
         Status::Off => t(
-            "WaveTray: Cihaz bekleniyor (USB takın)",
-            "WaveTray: Waiting for device (plug in USB)",
+            "DroidTray: Cihaz bekleniyor (USB takın)",
+            "DroidTray: Waiting for device (plug in USB)",
         )
         .into(),
         Status::Ready => t("bağlanmak için tıkla", "click to connect").into(),
@@ -346,7 +313,7 @@ fn status_text(state: &UiState) -> String {
             let name = state
                 .name
                 .clone()
-                .or_else(|| state.ip.map(|ip| ip.to_string()))
+                .or_else(|| state.active.as_ref().map(Target::key))
                 .unwrap_or_default();
             format!("{name} {}", t("bağlandı", "connected"))
         }

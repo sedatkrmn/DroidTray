@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterClassW, RegisterDeviceNotificationW, TranslateMessage, UnregisterDeviceNotification,
     DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, DBT_DEVTYP_DEVICEINTERFACE,
     DEVICE_NOTIFY_WINDOW_HANDLE, DEV_BROADCAST_DEVICEINTERFACE_W, HDEVNOTIFY, MSG, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WM_DEVICECHANGE, WNDCLASSW,
+    WINDOW_STYLE, WM_APP, WM_DEVICECHANGE, WM_MENUSELECT, WNDCLASSW,
 };
 
 use crate::controller::Event;
@@ -39,6 +39,9 @@ impl Waker {
 }
 
 unsafe extern "system" fn wndproc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_MENUSELECT {
+        crate::menu::on_select(wp, lp);
+    }
     if msg == WM_DEVICECHANGE {
         let kind = wp.0 as u32;
         if kind == DBT_DEVICEARRIVAL || kind == DBT_DEVICEREMOVECOMPLETE {
@@ -56,7 +59,7 @@ impl UsbWatcher {
         // SAFETY: sınıf ve pencere aynı modülde, yapılar çağrı süresince geçerli.
         unsafe {
             let instance = GetModuleHandleW(None)?;
-            let class = w!("WaveTrayUsbWatcher");
+            let class = w!("DroidTrayUsbWatcher");
             RegisterClassW(&WNDCLASSW {
                 lpfnWndProc: Some(wndproc),
                 hInstance: instance.into(),
@@ -67,7 +70,7 @@ impl UsbWatcher {
             let window = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 class,
-                w!("WaveTray"),
+                w!("DroidTray"),
                 WINDOW_STYLE::default(),
                 0,
                 0,
@@ -95,6 +98,11 @@ impl UsbWatcher {
                 notification,
             })
         }
+    }
+
+    /// Pano sahibi olarak kullanılan gizli pencere.
+    pub fn window(&self) -> HWND {
+        self.window
     }
 
     pub fn waker(&self) -> Waker {

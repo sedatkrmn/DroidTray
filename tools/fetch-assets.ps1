@@ -7,7 +7,7 @@ $sha256  = 'f5f70ed1f7fa09577f1b6d79743623bfd52f325c5e4d3c37eec6771d8234e0fa'
 $url     = "https://github.com/Genymobile/scrcpy/releases/download/v$version/scrcpy-win64-v$version.zip"
 
 $assets = Join-Path $PSScriptRoot '..\assets'
-$tmp    = Join-Path $env:TEMP "wavetray-assets-$([guid]::NewGuid())"
+$tmp    = Join-Path $env:TEMP "droidtray-assets-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Force -Path $assets, $tmp | Out-Null
 
 try {

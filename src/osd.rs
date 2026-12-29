@@ -11,19 +11,20 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DeleteDC, DeleteObject,
-    DrawTextW, FillRect, GdiFlush, GetMonitorInfoW, GetTextFaceW, MonitorFromPoint, SelectObject,
-    SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
-    BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS,
-    DT_CALCRECT, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, HDC, HFONT, MONITORINFO,
-    MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, TRANSPARENT,
+    DrawTextW, FillRect, GdiFlush, GetMonitorInfoW, GetTextFaceW, MonitorFromPoint,
+    MonitorFromWindow, SelectObject, SetBkMode, SetTextColor, AC_SRC_ALPHA, AC_SRC_OVER,
+    BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
+    DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CALCRECT, DT_CENTER, DT_NOPREFIX, DT_SINGLELINE,
+    DT_VCENTER, HDC, HFONT, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY, OUT_DEFAULT_PRECIS, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, RegisterClassW, SetWindowPos,
-    UpdateLayeredWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
-    ULW_ALPHA, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, GetCursorPos, GetForegroundWindow, KillTimer, RegisterClassW,
+    SetTimer, SetWindowPos, ShowWindow, UpdateLayeredWindow, HWND_TOPMOST, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, ULW_ALPHA, WM_TIMER, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 // 96 DPI ölçüleri.
@@ -37,15 +38,76 @@ const FONT_TENTH_POINTS: i32 = 95;
 const BACKGROUND: u8 = 0x2B;
 const BORDER: u8 = 0x38;
 
-const CLASS: PCWSTR = w!("WaveTrayOsd");
+const CLASS: PCWSTR = w!("DroidTrayOsd");
 
 thread_local! {
     static WINDOW: Cell<Option<HWND>> = const { Cell::new(None) };
+    static SHOWN: Cell<bool> = const { Cell::new(false) };
     static BLOCKED: Cell<bool> = const { Cell::new(false) };
+    static PINNED: Cell<Pin> = const { Cell::new(Pin::No) };
 }
 
+const FLASH_MS: u32 = 2000;
+
+/// Simgeden bağımsız mesajlar: `hide` bunları kapatmaz.
+#[derive(Clone, Copy, PartialEq)]
+enum Pin {
+    No,
+    /// Süre dolunca kapanır.
+    Flash,
+    /// `unpin` çağrılana kadar kalır ve başka metin kabul etmez.
+    Sticky,
+}
+
+/// Kısayol kaydı: `unpin` çağrılana kadar açık kalır.
+pub fn pin(text: &str) {
+    unpin();
+    BLOCKED.set(false);
+    show(text);
+    PINNED.set(Pin::Sticky);
+}
+
+/// Kutunun yeri.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    /// İmlecin hizasında, görev çubuğunun üstünde.
+    Cursor,
+    /// Etkin (yoksa birincil) ekranın çalışma alanının ortası.
+    Center,
+}
+
+/// Odak değişimi vb.: kısa süre görünür.
+pub fn flash(text: &str) {
+    flash_at(text, Place::Cursor);
+}
+
+/// Susturma kısayolu: ekranın ortasında, odağı almadan.
+pub fn flash_center(text: &str) {
+    flash_at(text, Place::Center);
+}
+
+fn flash_at(text: &str, place: Place) {
+    unpin();
+    BLOCKED.set(false);
+    show_at(text, place);
+    if let Some(window) = WINDOW.get() {
+        PINNED.set(Pin::Flash);
+        // SAFETY: pencere zamanlayıcısı; pencereyle birlikte yok olur.
+        unsafe {
+            SetTimer(Some(window), 1, FLASH_MS, None);
+        }
+    }
+}
+
+pub fn unpin() {
+    if PINNED.replace(Pin::No) != Pin::No {
+        conceal();
+    }
+}
+
+/// Üzerine gelme kutusu açık mı? (Sabitlenen mesajlar sayılmaz.)
 pub fn visible() -> bool {
-    WINDOW.get().is_some()
+    SHOWN.get() && PINNED.get() == Pin::No
 }
 
 pub fn blocked() -> bool {
@@ -55,37 +117,68 @@ pub fn blocked() -> bool {
 /// Sağ tık menüsü açılırken: kutuyu kapat ve imleç ayrılana kadar açma.
 pub fn block() {
     BLOCKED.set(true);
-    destroy();
+    if PINNED.get() == Pin::No {
+        conceal();
+    }
 }
 
 /// İmleç simgeden ayrıldı.
 pub fn hide() {
     BLOCKED.set(false);
-    destroy();
+    if PINNED.get() == Pin::No {
+        conceal();
+    }
 }
 
-fn destroy() {
-    if let Some(window) = WINDOW.take() {
+/// Pencere bir kez oluşturulur; kapatmak yalnızca gizler.
+fn conceal() {
+    if let Some(window) = WINDOW.get() {
+        SHOWN.set(false);
         // SAFETY: pencere bu iş parçacığında oluşturuldu.
         unsafe {
-            let _ = DestroyWindow(window);
+            let _ = KillTimer(Some(window), 1);
+            let _ = ShowWindow(window, SW_HIDE);
         }
     }
 }
 
 /// Kutuyu verilen metinle gösterir; açıksa yerinde günceller.
 pub fn show(text: &str) {
-    if blocked() {
+    show_at(text, Place::Cursor);
+}
+
+fn show_at(text: &str, place: Place) {
+    if blocked() || PINNED.get() == Pin::Sticky {
         return;
     }
+    let flashing = PINNED.replace(Pin::No) == Pin::Flash;
     let mut text: Vec<u16> = text.encode_utf16().collect();
     // SAFETY: tüm GDI nesneleri bu çağrı içinde oluşturulup bırakılıyor.
     unsafe {
         let Some(window) = WINDOW.get().or_else(|| create()) else {
             return;
         };
-        if render(window, &mut text).is_none() {
-            destroy();
+        if flashing {
+            let _ = KillTimer(Some(window), 1);
+        }
+        // Ölçek hedef ekrana göre olsun diye pencereyi önce oraya taşı.
+        let monitor = monitor_for(place);
+        if MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) != monitor {
+            let area = work_area(monitor);
+            let _ = SetWindowPos(
+                window,
+                None,
+                area.left,
+                area.top,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER,
+            );
+        }
+        if render(window, &mut text, place).is_none() {
+            conceal();
+        } else {
+            SHOWN.set(true);
         }
     }
 }
@@ -102,7 +195,7 @@ unsafe fn create() -> Option<HWND> {
     let window = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
         CLASS,
-        w!("WaveTray"),
+        w!("DroidTray"),
         WS_POPUP,
         0,
         0,
@@ -114,18 +207,6 @@ unsafe fn create() -> Option<HWND> {
         None,
     )
     .ok()?;
-
-    // Ölçek imlecin ekranına göre olsun diye pencereyi önce oraya taşı.
-    let area = work_area(cursor());
-    let _ = SetWindowPos(
-        window,
-        Some(HWND_TOPMOST),
-        area.left,
-        area.top,
-        0,
-        0,
-        SWP_NOACTIVATE,
-    );
     WINDOW.set(Some(window));
     Some(window)
 }
@@ -136,13 +217,20 @@ unsafe fn cursor() -> POINT {
     point
 }
 
-unsafe fn work_area(at: POINT) -> RECT {
-    let mut monitor = MONITORINFO {
+unsafe fn monitor_for(place: Place) -> HMONITOR {
+    match place {
+        Place::Cursor => MonitorFromPoint(cursor(), MONITOR_DEFAULTTONEAREST),
+        Place::Center => MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY),
+    }
+}
+
+unsafe fn work_area(monitor: HMONITOR) -> RECT {
+    let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    let _ = GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mut monitor);
-    monitor.rcWork
+    let _ = GetMonitorInfoW(monitor, &mut info);
+    info.rcWork
 }
 
 /// Windows 11'de "Segoe UI Variable Text", yoksa "Segoe UI".
@@ -198,7 +286,7 @@ fn shade(x: i32, y: i32, width: i32, height: i32, radius: i32, border: i32) -> (
     )
 }
 
-unsafe fn render(window: HWND, text: &mut [u16]) -> Option<()> {
+unsafe fn render(window: HWND, text: &mut [u16], place: Place) -> Option<()> {
     let dpi = GetDpiForWindow(window).max(96) as i32;
     let scaled = |v: i32| (v * dpi + 48) / 96;
 
@@ -266,7 +354,7 @@ unsafe fn render(window: HWND, text: &mut [u16]) -> Option<()> {
             }
         }
 
-        let shown = present(window, dc, width, height, scaled(MARGIN));
+        let shown = present(window, dc, width, height, scaled(MARGIN), place);
         SelectObject(dc, old_bitmap);
         let _ = DeleteObject(bitmap.into());
         shown
@@ -277,19 +365,32 @@ unsafe fn render(window: HWND, text: &mut [u16]) -> Option<()> {
     result
 }
 
-/// İmlecin hizasında, görev çubuğunun (ya da taşma panelindeki simgenin) üstünde.
-unsafe fn present(window: HWND, dc: HDC, width: i32, height: i32, margin: i32) -> Option<()> {
-    let cursor = cursor();
-    let area = work_area(cursor);
-    let max_x = (area.right - width - margin).max(area.left + margin);
-    let x = (cursor.x - width / 2).clamp(area.left + margin, max_x);
-    let y = if cursor.y < area.top {
-        area.top + margin // görev çubuğu üstte
-    } else {
-        (area.bottom - height - margin).min(cursor.y - height - margin - margin / 2)
+unsafe fn present(
+    window: HWND,
+    dc: HDC,
+    width: i32,
+    height: i32,
+    margin: i32,
+    place: Place,
+) -> Option<()> {
+    let area = work_area(monitor_for(place));
+    let position = match place {
+        Place::Center => POINT {
+            x: (area.left + area.right - width) / 2,
+            y: (area.top + area.bottom - height) / 2,
+        },
+        Place::Cursor => {
+            let cursor = cursor();
+            let max_x = (area.right - width - margin).max(area.left + margin);
+            let x = (cursor.x - width / 2).clamp(area.left + margin, max_x);
+            let y = if cursor.y < area.top {
+                area.top + margin // görev çubuğu üstte
+            } else {
+                (area.bottom - height - margin).min(cursor.y - height - margin - margin / 2)
+            };
+            POINT { x, y }
+        }
     };
-
-    let position = POINT { x, y };
     let size = SIZE {
         cx: width,
         cy: height,
@@ -326,6 +427,10 @@ unsafe fn present(window: HWND, dc: HDC, width: i32, height: i32, margin: i32) -
 }
 
 unsafe extern "system" fn wndproc(window: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_TIMER {
+        unpin();
+        return LRESULT(0);
+    }
     DefWindowProcW(window, msg, wp, lp)
 }
 

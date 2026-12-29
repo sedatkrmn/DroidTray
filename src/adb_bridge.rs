@@ -18,7 +18,10 @@ use windows::Win32::System::JobObjects::{
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 
+use crate::decode::Codec;
 use crate::i18n::t;
+use crate::mouse::parse_wm_size;
+use crate::profile::bluetooth_active;
 
 pub const PORT: u16 = 5555;
 const ADB_SERVER_PORT: u16 = 5037;
@@ -28,7 +31,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const SERVER_VERSION: &str = "5.2";
 /// Sabit oturum kimliği: kalan eski sunucu yalnızca bununla bulunup kapatılır.
 const SCID: &str = "5e57a0d1";
-const REMOTE_JAR: &str = "/data/local/tmp/wavetray-server.jar";
+const REMOTE_JAR: &str = "/data/local/tmp/droidtray-server.jar";
 
 const ASSETS: [(&str, &[u8]); 4] = [
     ("adb.exe", include_bytes!("../assets/adb.exe")),
@@ -101,7 +104,7 @@ pub struct Adb {
 }
 
 impl Adb {
-    /// Gömülü dosyaları %LOCALAPPDATA%\WaveTray\bin içine çıkarır.
+    /// Gömülü dosyaları %LOCALAPPDATA%\DroidTray\bin içine çıkarır.
     pub fn new() -> Result<Self> {
         let dir = crate::system::data_dir().join("bin");
         fs::create_dir_all(&dir)?;
@@ -193,12 +196,6 @@ impl Adb {
 
     /// Wi-Fi IP'sini alır ve gerekiyorsa adbd'yi TCP 5555'te yeniden başlatır.
     pub fn enable_wireless(&mut self, serial: &str) -> Result<Ipv4Addr> {
-        let routes = self.on(serial, &["shell", "ip", "route"], 5)?;
-        let ip = parse_wifi_ip(&routes).context(t(
-            "telefon Wi-Fi ağına bağlı değil",
-            "the phone is not connected to Wi-Fi",
-        ))?;
-
         let port = self.on(serial, &["shell", "getprop", "service.adb.tcp.port"], 5)?;
         // Port zaten açıksa adbd'yi yeniden başlatma (çalan sesi keser).
         if port.trim() != PORT.to_string() {
@@ -207,7 +204,22 @@ impl Adb {
             thread::sleep(Duration::from_secs(2));
             self.on(serial, &["wait-for-device"], 10)?;
         }
-        Ok(ip)
+
+        let routes = self.on(serial, &["shell", "ip", "route"], 5)?;
+        parse_wifi_ip(&routes)
+            .or_else(|| {
+                let addr = self.on(serial, &["shell", "ip", "addr", "show", "wlan0"], 5);
+                parse_inet(&addr.ok()?)
+            })
+            .context(t(
+                "telefon Wi-Fi ağına bağlı değil",
+                "the phone is not connected to Wi-Fi",
+            ))
+    }
+
+    /// Telefon ekranının piksel ölçüsü (fare hassasiyeti için).
+    pub fn screen_size(&mut self, serial: &str) -> Option<(u32, u32)> {
+        parse_wm_size(&self.on(serial, &["shell", "wm", "size"], 5).ok()?)
     }
 
     /// Kablosuz bağlanmayı bir kez dener; başarılıysa adb seri adını döndürür.
@@ -232,8 +244,14 @@ impl Adb {
         let _ = self.on(serial, &["shell", "pkill", "-f", &pattern], 3);
     }
 
-    /// Sunucuyu yükler, tüneli kurar ve başlatır.
-    pub fn start_server(&mut self, serial: &str) -> Result<ServerHandle> {
+    /// Sunucuyu yükler, tüneli kurar ve başlatır. `audio`: seçilen codec.
+    pub fn start_server(
+        &mut self,
+        serial: &str,
+        audio: Option<Codec>,
+        control: bool,
+        clipboard: bool,
+    ) -> Result<ServerHandle> {
         self.kill_remote_server(serial);
 
         let jar = self.dir.join("scrcpy-server");
@@ -261,17 +279,26 @@ impl Adb {
             .args(["com.genymobile.scrcpy.Server", SERVER_VERSION, &scid])
             .args([
                 "log_level=warn",
-                // Sadece ses: video ve kontrol kanalları hiç açılmaz.
+                // Video hiç açılmaz; ses ve kontrol menüdeki seçime göre.
                 "video=false",
-                "control=false",
-                "audio=true",
-                "audio_codec=raw",
                 "audio_source=output",
                 "tunnel_forward=true",
                 "send_device_meta=false",
-                "send_frame_meta=false",
                 "cleanup=false",
                 "power_on=false",
+            ])
+            .args([
+                if audio.is_some() {
+                    "audio=true"
+                } else {
+                    "audio=false"
+                }
+                .to_owned(),
+                format!("audio_codec={}", audio.unwrap_or(Codec::Raw).name()),
+                // Sıkıştırılmış seste paket sınırları için kare başlığı gerekir.
+                format!("send_frame_meta={}", audio.is_some_and(|c| c != Codec::Raw)),
+                format!("control={control}"),
+                format!("clipboard_autosync={}", control && clipboard),
             ])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -293,12 +320,55 @@ impl Adb {
         self.kill_remote_server(&server.serial);
     }
 
+    /// Takılı kalmış kablosuz soketi bırakır.
+    pub fn disconnect(&mut self, ip: Ipv4Addr) {
+        let target = format!("{ip}:{PORT}");
+        let _ = self.run(&["disconnect", &target], Duration::from_secs(3));
+    }
+
+    /// Kabuk kullanıcısı /dev/uhid'e yazabiliyor mu?
+    pub fn uhid_available(&mut self, serial: &str) -> bool {
+        self.on(serial, &["shell", "test -w /dev/uhid && echo ok"], 5)
+            .is_ok_and(|out| out.trim() == "ok")
+    }
+
+    /// Telefonun medya sesi Bluetooth'a mı gidiyor?
+    pub fn bluetooth_active(&mut self, serial: &str) -> bool {
+        self.on(serial, &["shell", "dumpsys", "audio"], 5)
+            .is_ok_and(|out| bluetooth_active(&out))
+    }
+
+    pub fn remove_remote_jar(&mut self, serial: &str) {
+        let _ = self.on(serial, &["shell", "rm", "-f", REMOTE_JAR], 3);
+    }
+
+    /// ADB sunucusunu ve tüm soketlerini sıfırlar.
+    pub fn restart_server(&mut self) {
+        let _ = self.run(&["kill-server"], Duration::from_secs(5));
+        if let Err(e) = self.ensure_server() {
+            crate::system::log(&format!("adb start-server: {e:#}"));
+        }
+        // Yeniden başlayan uygulama kendi sunucusunu yönetsin.
+        self.owns_server = false;
+    }
+
     /// Yalnızca daemon'u biz başlattıysak kapatır (Android Studio vb. etkilenmez).
     pub fn shutdown(&mut self) {
         if self.owns_server {
             let _ = self.run(&["kill-server"], Duration::from_secs(5));
             self.owns_server = false;
         }
+    }
+}
+
+impl ServerHandle {
+    pub fn serial(&self) -> &str {
+        &self.serial
+    }
+
+    /// `adb shell` bitti: sunucu kapandı ya da cihaz bağlantısı koptu.
+    pub fn exited(&mut self) -> bool {
+        !matches!(self.child.try_wait(), Ok(None))
     }
 }
 
@@ -348,6 +418,14 @@ fn same_content(path: &Path, expected: &[u8]) -> bool {
     expected.chunks(buf.len()).all(|chunk| {
         let part = &mut buf[..chunk.len()];
         file.read_exact(part).is_ok() && part == chunk
+    })
+}
+
+/// `ip addr show wlan0` çıktısındaki "inet 192.168.1.42/24".
+fn parse_inet(text: &str) -> Option<Ipv4Addr> {
+    text.lines().find_map(|line| {
+        let rest = line.trim().strip_prefix("inet ")?;
+        rest.split(['/', ' ']).next()?.parse().ok()
     })
 }
 
@@ -412,6 +490,8 @@ mod tests {
         assert!(d[0].is_usb() && d[0].state == "device");
         assert!(!d[1].is_usb());
         assert_eq!(d[2].state, "unauthorized");
+        let usb = parse_devices("List of devices attached\nADTSK41100 device\n");
+        assert!(usb[0].is_usb() && usb[0].state == "device");
     }
 
     #[test]
@@ -435,5 +515,7 @@ mod tests {
                    192.168.1.0/24 dev wlan0 proto kernel scope link src 192.168.1.42\n";
         assert_eq!(parse_wifi_ip(out), Some(Ipv4Addr::new(192, 168, 1, 42)));
         assert_eq!(parse_wifi_ip(""), None);
+        let addr = "30: wlan0: <UP>\n    inet 192.168.1.42/24 brd 192.168.1.255 scope global";
+        assert_eq!(parse_inet(addr), Some(Ipv4Addr::new(192, 168, 1, 42)));
     }
 }

@@ -18,9 +18,9 @@ use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 
-const APP: &str = "WaveTray";
-/// Önceki ad; başlangıç kaydı taşınır.
-const OLD_APP: &str = "SesTray";
+const APP: &str = "DroidTray";
+/// Önceki adlar; başlangıç kaydı taşınır.
+const OLD_APPS: [&str; 2] = ["WaveTray", "SesTray"];
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 pub struct SingleInstance(HANDLE);
@@ -29,7 +29,8 @@ impl SingleInstance {
     pub fn acquire() -> Option<Self> {
         // SAFETY: adlandırılmış mutex; GetLastError hemen ardından okunuyor.
         unsafe {
-            let handle = CreateMutexW(None, false, w!("Local\\WaveTray.SingleInstance")).ok()?;
+            let handle =
+                CreateMutexW(None, false, w!("Global\\DroidTray_SingleInstance_Mutex")).ok()?;
             let exists = GetLastError() == ERROR_ALREADY_EXISTS;
             let lock = Self(handle);
             (!exists).then_some(lock)
@@ -54,7 +55,7 @@ pub fn data_dir() -> PathBuf {
 pub fn log(message: &str) {
     let dir = data_dir();
     let _ = fs::create_dir_all(&dir);
-    let path = dir.join("WaveTray.log");
+    let path = dir.join("DroidTray.log");
     // Günlük sınırsız büyümesin.
     if fs::metadata(&path).is_ok_and(|m| m.len() > 256 * 1024) {
         let _ = fs::remove_file(&path);
@@ -63,6 +64,10 @@ pub fn log(message: &str) {
         let secs = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
         let _ = writeln!(file, "{secs} {message}");
     }
+}
+
+pub fn clear_log() {
+    let _ = fs::remove_file(data_dir().join("DroidTray.log"));
 }
 
 pub fn autostart_enabled() -> bool {
@@ -83,12 +88,16 @@ pub fn set_autostart(on: bool) -> Result<()> {
     Ok(())
 }
 
-/// Eski SesTray başlangıç kaydı kalırsa iki uygulama birden açılır: taşı.
+/// Eski adla başlangıç kaydı kalırsa iki uygulama birden açılır: taşı.
 pub fn migrate_autostart() {
     let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN_KEY) else {
         return;
     };
-    if key.delete_value(OLD_APP).is_ok() {
+    let mut found = false;
+    for old in OLD_APPS {
+        found |= key.delete_value(old).is_ok();
+    }
+    if found {
         if let Err(e) = set_autostart(true) {
             log(&format!("başlangıç kaydı taşınamadı: {e:#}"));
         }

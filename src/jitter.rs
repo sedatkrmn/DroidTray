@@ -26,17 +26,25 @@ pub enum BufferMode {
     Ultra,
     Low,
     Balanced,
-    High,
+    /// Kullanıcının girdiği süre (ms).
+    Custom(u16),
+    /// Otomatik profil: bu süreden başlar, takılırsa büyür.
+    Adaptive(u16),
 }
 
+const ADAPTIVE_CODE: u16 = 1000;
+pub const CUSTOM_RANGE: std::ops::RangeInclusive<u16> = 5..=200;
+
 impl BufferMode {
-    pub fn key(self) -> &'static str {
+    pub fn key(self) -> String {
         match self {
-            Self::Auto => "auto",
-            Self::Ultra => "ultra",
-            Self::Low => "low",
-            Self::Balanced => "balanced",
-            Self::High => "high",
+            Self::Auto => "auto".into(),
+            Self::Ultra => "ultra".into(),
+            Self::Low => "low".into(),
+            Self::Balanced => "balanced".into(),
+            Self::Custom(v) => format!("custom:{v}"),
+            // Kalıcı ayarda Otomatik olarak saklanır.
+            Self::Adaptive(_) => "auto".into(),
         }
     }
 
@@ -45,7 +53,36 @@ impl BufferMode {
             "ultra" => Self::Ultra,
             "low" => Self::Low,
             "balanced" => Self::Balanced,
-            "high" => Self::High,
+            "high" => Self::Custom(50), // eski 50 ms seçeneği
+            other => other
+                .strip_prefix("custom:")
+                .and_then(|v| v.parse().ok())
+                .filter(|v| CUSTOM_RANGE.contains(v))
+                .map_or(Self::Auto, Self::Custom),
+        }
+    }
+
+    /// İş parçacıkları arasında paylaşmak için tek sayı (özel: ms, en az 5).
+    pub fn code(self) -> u16 {
+        match self {
+            Self::Auto => 0,
+            Self::Ultra => 1,
+            Self::Low => 2,
+            Self::Balanced => 3,
+            Self::Custom(v) => v,
+            Self::Adaptive(v) => ADAPTIVE_CODE + v,
+        }
+    }
+
+    pub fn from_code(code: u16) -> Self {
+        match code {
+            1 => Self::Ultra,
+            2 => Self::Low,
+            3 => Self::Balanced,
+            v if CUSTOM_RANGE.contains(&v) => Self::Custom(v),
+            v if v >= ADAPTIVE_CODE && CUSTOM_RANGE.contains(&(v - ADAPTIVE_CODE)) => {
+                Self::Adaptive(v - ADAPTIVE_CODE)
+            }
             _ => Self::Auto,
         }
     }
@@ -87,7 +124,7 @@ impl JitterBuffer {
             BufferMode::Ultra => ms(10),
             BufferMode::Low => ms(20),
             BufferMode::Balanced => ms(35),
-            BufferMode::High => ms(50),
+            BufferMode::Custom(v) | BufferMode::Adaptive(v) => ms(usize::from(v)),
         };
     }
 
@@ -96,6 +133,15 @@ impl JitterBuffer {
             self.mode = mode;
             self.reset_target();
             self.reset_window();
+        }
+    }
+
+    /// Uyarlanan modların alt sınırı; sabit modlarda None.
+    fn adaptive_start(&self) -> Option<usize> {
+        match self.mode {
+            BufferMode::Auto => Some(ms(30)),
+            BufferMode::Adaptive(v) => Some(ms(usize::from(v))),
+            _ => None,
         }
     }
 
@@ -161,8 +207,8 @@ impl JitterBuffer {
         }
         self.primed = false;
         self.clean_frames = 0;
-        if self.mode == BufferMode::Auto {
-            self.target = (self.target + ms(5)).min(ms(120));
+        if let Some(start) = self.adaptive_start() {
+            self.target = (self.target + ms(5)).min(ms(120).max(start));
         }
     }
 
@@ -189,9 +235,11 @@ impl JitterBuffer {
         }
 
         // Otomatik mod: 30 sn sorunsuz çalıştıysa gecikmeyi biraz azalt.
-        if self.mode == BufferMode::Auto && self.clean_frames >= SAMPLE_RATE * 30 {
-            self.target = self.target.saturating_sub(ms(2)).max(ms(20));
-            self.clean_frames = 0;
+        if let Some(start) = self.adaptive_start() {
+            if self.clean_frames >= SAMPLE_RATE * 30 {
+                self.target = self.target.saturating_sub(ms(2)).max(start.min(ms(20)));
+                self.clean_frames = 0;
+            }
         }
     }
 }
@@ -258,10 +306,11 @@ mod tests {
             (BufferMode::Ultra, 10),
             (BufferMode::Low, 20),
             (BufferMode::Balanced, 35),
-            (BufferMode::High, 50),
+            (BufferMode::Custom(15), 15),
         ] {
             assert_eq!(JitterBuffer::new(mode).target, ms(target));
-            assert_eq!(BufferMode::from_key(mode.key()), mode);
+            assert_eq!(BufferMode::from_key(&mode.key()), mode);
+            assert_eq!(BufferMode::from_code(mode.code()), mode);
         }
     }
 
