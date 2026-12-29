@@ -7,7 +7,7 @@
 **Wireless Android-to-Windows audio, keyboard/mouse input, and clipboard receiver for the Windows system tray.**  
 *Android cihazların ses, klavye/fare girdisi ve pano içeriğini Windows görev çubuğuna aktaran kablosuz tepsi uygulaması.*
 
-![License](https://img.shields.io/badge/License-Apache--2.0-dc2626?style=flat-square)
+[![License](https://img.shields.io/badge/License-GPLv3-dc2626?style=flat-square)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
 ![Release](https://img.shields.io/badge/Release-v1.3.0-dc2626?style=flat-square)
 ![Downloads](https://img.shields.io/badge/Downloads-GitHub-dc2626?style=flat-square)
 ![Stars](https://img.shields.io/badge/Stars-DroidTray-dc2626?style=flat-square)
