@@ -1,40 +1,40 @@
 <div align="center">
 
-<img src="logo.png" alt="WaveTray Logo" width="110" />
+<img src="logo.png" alt="DroidTray Logo" width="110" />
 
-# WaveTray
+# DroidTray
 
-**Ultra-low-latency, lossless wireless Android-to-Windows audio receiver for the system tray.**  
-*Android cihazların sesini çok düşük gecikmeyle ve kayıpsız olarak Windows görev çubuğuna aktaran kablosuz ses alıcısı.*
+**Low-latency wireless Android-to-Windows audio, input, and clipboard receiver for the system tray.**  
+*Android cihazların sesini, girişini ve panosunu düşük gecikmeyle Windows görev çubuğuna aktaran kablosuz tepsi uygulaması.*
 
-[![License](https://img.shields.io/github/license/sedatkrmn/WaveTray?label=License)](https://github.com/sedatkrmn/WaveTray/blob/main/LICENSE)
-[![Release](https://img.shields.io/github/v/release/sedatkrmn/WaveTray?label=Release)](https://github.com/sedatkrmn/WaveTray/releases)
-[![Downloads](https://img.shields.io/github/downloads/sedatkrmn/WaveTray/total?label=Downloads)](https://github.com/sedatkrmn/WaveTray/releases)
-[![Stars](https://img.shields.io/github/stars/sedatkrmn/WaveTray?style=flat)](https://github.com/sedatkrmn/WaveTray/stargazers)  
-[![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/WaveTray?label=Last%20Commit)](https://github.com/sedatkrmn/WaveTray/commits)
-[![Issues](https://img.shields.io/github/issues/sedatkrmn/WaveTray?label=Issues)](https://github.com/sedatkrmn/WaveTray/issues)
+[![License](https://img.shields.io/github/license/sedatkrmn/DroidTray?label=License)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/sedatkrmn/DroidTray?label=Release)](https://github.com/sedatkrmn/DroidTray/releases)
+[![Downloads](https://img.shields.io/github/downloads/sedatkrmn/DroidTray/total?label=Downloads)](https://github.com/sedatkrmn/DroidTray/releases)
+[![Stars](https://img.shields.io/github/stars/sedatkrmn/DroidTray?style=flat)](https://github.com/sedatkrmn/DroidTray/stargazers)  
+[![Last Commit](https://img.shields.io/github/last-commit/sedatkrmn/DroidTray?label=Last%20Commit)](https://github.com/sedatkrmn/DroidTray/commits)
+[![Issues](https://img.shields.io/github/issues/sedatkrmn/DroidTray?label=Issues)](https://github.com/sedatkrmn/DroidTray/issues)
 ![Rust](https://img.shields.io/badge/Language-Rust-orange?logo=rust&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Android-0078D6?logo=windows&logoColor=white)
 
-<img src="SystemTray.png" alt="WaveTray System Tray States" style="width: 50%; max-width: 50px; height: auto;" />
+<img src="SystemTray.png" alt="DroidTray System Tray States" style="width: 50%; max-width: 50px; height: auto;" />
 </div>
 
 ---
 
-## 🎯 Why WaveTray? / Neden WaveTray?
+## 🎯 Why DroidTray? / Neden DroidTray?
 
-- **EN:** Listen to your Android phone through your Windows headset between rounds without taking off a cup or missing Discord callouts. End-to-end latency depends on local Wi-Fi quality and the selected buffer mode.
-- **TR:** Rekabetçi oyunlarda tur aralarında telefonunuzdaki sesi kulaklığı çıkarmadan ve Discord çağrılarını kaçırmadan dinleyin. Uçtan uca gecikme, yerel Wi-Fi kalitesine ve seçilen tampon (buffer) moduna göre değişir.
+- **EN:** Listen to your Android phone through your Windows headset between rounds without taking off a cup or missing Discord callouts, while keeping audio, input, and clipboard controls one click away in the tray.
+- **TR:** Rekabetçi oyunlarda tur aralarında telefonunuzdaki sesi kulaklığı çıkarmadan ve Discord çağrılarını kaçırmadan dinleyin; ses, girdi ve pano ayarlarını tepsi menüsünden yönetin.
 
 ---
 
 ## ✨ Key Features / Öne Çıkan Özellikler
 
-- **⚡ WASAPI Audio Engine:** Streams raw PCM audio to Windows WASAPI (Pro Audio thread priority) via lock-free ring buffers (`rtrb`) with selectable buffer modes, without bundling `scrcpy.exe`, FFmpeg, or SDL.
-- **🎵 Lossless Audio (`raw` PCM):** Uncompressed **48 kHz / 16-bit stereo** audio from Android 11+ devices.
-- **🪶 Lightweight Background Footprint:** Designed for low CPU and memory overhead during active sessions.
-- **📊 Audio-Reactive RGB Equalizer:** Reflects active audio levels directly in the system tray icon.
-- **🖱️ Tray Controls:** Instant mute on **Middle Click**, `5%` volume steps on **Scroll**, **Auto-Connect**, **Dark Mode** context menu, automatic **TR / EN** UI detection, and automatic reconnect recovery after Wi-Fi drops.
+- **⚡ Low-Latency Audio Pipeline:** Streams audio to Windows with selectable buffer profiles (`10ms (düşük)`, `20ms (standart)`, `50ms (kararlı)`), Opus codec support, and lock-free ring buffers (`rtrb`).
+- **⌨️ UHID Input & Clipboard:** Prioritizes `UHID` input (without forcing `mouse=sdk` or special `Fn` workarounds), mouse sensitivity/toggle shortcuts, and **Pano Senkronizasyonu**.
+- **📋 Compact Win32 Tray Menu:** Shows device name/alias in the top status line (IPs stay inside **Cihazlar**), a dynamic `0–4+` device counter in the **Cihazlar** gutter, cached refreshes without extra pings, and standard `TrackPopupMenu` re-open for toggles.
+- **🪟 Centered Non-Intrusive Mute OSD:** Displays the mute shortcut OSD centered on the active/primary monitor's working area without stealing focus.
+- **🚀 Startup & Recovery:** Includes **Başlangıçta Çalıştır** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`), **Otomatik Bağlan**, **Sıfırla ve Yeniden Başlat...**, and automatic reconnect recovery after Wi-Fi drops.
 
 ---
 
@@ -48,38 +48,38 @@
 | 🟢 Solid Green (Sabit Yeşil) | Connected, currently silent or muted. |
 | 🌈 Live RGB Equalizer | Connected and actively streaming audio. |
 
-### Mouse Shortcuts / Fare Kısayolları
+### Mouse Shortcuts & Menu Actions / Fare Kısayolları ve Menü
 
 - **Left-Click:** Connect or disconnect the wireless stream (manual disconnect cancels auto-reconnect).
-- **Middle-Click:** Mute / Unmute (`0%` ↔ previous volume).
+- **Middle-Click:** Mute / Unmute (`0%` ↔ previous volume) with centered OSD.
 - **Scroll Up / Down:** Adjust volume in `5%` steps.
-- **Right-Click:** Toggle *Auto-Connect*, change buffer mode, reset ADB, or exit cleanly (terminates background `adb.exe`).
+- **Right-Click:** Open the compact tray menu: **Cihazlar** (with count, rename `✎`, disconnect `✕`, custom IP), **Ses Aktarımı** (buffer, codec, mute shortcut), **Klavye, Fare & Pano** (input mode, toggle shortcut, mouse sensitivity), **Pano Senkronizasyonu**, **Otomatik Bağlan**, **Başlangıçta Çalıştır**, **Sıfırla ve Yeniden Başlat...**, and **Çıkış**.
 
 ---
 
 ## 🚀 Quick Start / Hızlı Kurulum (Android 11+)
 
-1. Download **`WaveTray.exe`** from **[Releases](https://github.com/sedatkrmn/WaveTray/releases)** and run it.
+1. Download **`DroidTray.exe`** from **[Releases](https://github.com/sedatkrmn/DroidTray/releases)** and run it.
 2. On Android, enable **Settings > Developer Options > USB Debugging**.
 3. Connect over **USB once**, approve the debugging prompt, and unplug after the *"Device Ready!"* notification.
-4. Enable **Auto-Connect** for automatic startup, or **Left-Click** the **Blue** tray icon.
+4. Enable **Otomatik Bağlan** (and **Başlangıçta Çalıştır** if desired), or **Left-Click** the **Blue** tray icon.
 
 ---
 
 ## 🛡️ Requirements, Security & Known Limitations
 
 - **Platforms:** Windows 10/11 (`x64`) receiver; Android 11+ source on the same local Wi-Fi network.
-- **Networking & ADB:** Uses ADB and local network transport between your phone and PC; no cloud relay is required for audio streaming.
+- **Networking & ADB:** Uses ADB and local network transport between your phone and PC; no cloud relay is required.
 - **Limitations:** Rebooting the phone can require re-attaching USB to re-enable debugging; some DRM-protected apps may restrict audio capture.
 
 ---
 
 ## 🔧 Troubleshooting / Sorun Giderme
 
-- **Device not detected:** Verify USB debugging authorization, try another cable/port, and use **Reset ADB** from the tray menu.
-- **No audio output:** Confirm the Windows default playback device and check the selected buffer mode.
+- **Device not detected:** Verify USB debugging authorization, try another cable/port, and use **Sıfırla ve Yeniden Başlat...** from the tray menu.
+- **No audio output:** Confirm the Windows default playback device and check **Ses Tamponu** / **Codec**.
 - **SmartScreen warning:** Unsigned community builds can trigger Windows SmartScreen; verify the release checksum before running.
-- **Logs:** Inspect `%LOCALAPPDATA%\WaveTray\WaveTray.log` when opening an issue.
+- **Logs:** Inspect `%LOCALAPPDATA%\DroidTray\DroidTray.log` when opening an issue.
 
 ---
 
@@ -90,4 +90,4 @@ Requires **Rust (MSVC toolchain)** on Windows:
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
-cargo build --release      # target\release\WaveTray.exe
+cargo build --release      # target\release\DroidTray.exe
