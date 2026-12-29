@@ -152,3 +152,19 @@
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release
+
+---
+
+## 📜 License & Third-Party Notices / Lisans ve Üçüncü Taraf
+
+- **DroidTray:** [GNU General Public License v3.0 (GPL-3.0)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
+- **adb** (Android SDK Platform-Tools) — Apache License 2.0
+- **scrcpy-server** ([Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)) — Apache License 2.0
+
+---
+
+| Bileşen / Component | Lisans / License |
+| :--- | :--- |
+| **DroidTray** | [GPL-3.0](LICENSE) |
+| **Android SDK Platform-Tools (ADB)** | Apache License 2.0 |
+| **Genymobile scrcpy-server** | Apache License 2.0 |
