@@ -130,3 +130,9 @@ Requires **Rust** (Windows `MSVC` toolchain is listed as target; `1.3.0` release
 powershell -ExecutionPolicy Bypass -File tools\fetch-assets.ps1
 cargo test
 cargo build --release      # target\release\DroidTray.exe
+
+## 📜 License & Third-Party Notices / Lisans ve Üçüncü Taraf
+
+- **DroidTray:** [GNU General Public License v3.0 (GPL-3.0)](https://github.com/sedatkrmn/DroidTray/blob/main/LICENSE)
+- **adb** (Android SDK Platform-Tools) — *Apache License 2.0*
+- **scrcpy-server** ([Genymobile/scrcpy](https://github.com/Genymobile/scrcpy)) — *Apache License 2.0*
