@@ -103,7 +103,7 @@
 
 ## 🚀 Installation & Setup / Kurulum
 
-<p align="center">
+<p align="left">
   <a href="https://github.com/sedatkrmn/DroidTray/releases/latest">
     <img src="https://img.shields.io/badge/Download-Windows%20Release-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows Release" />
   </a>
