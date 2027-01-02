@@ -43,6 +43,12 @@
 
 ---
 
+<p align="center">
+  <img src="menu.png" alt="DroidTray Menu Interface" width="100%">
+</p>
+
+---
+
 ## 🎯 Overview / Genel Bakış
 
 **DroidTray** brings Android audio streaming, keyboard/mouse input, and clipboard synchronization to Windows through a compact native system tray application. Built with Rust, powered by `adb` and `scrcpy-server`, it runs over your local network.
