@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="menu.png" alt="DroidTray menu" width="120" />
+<img src="logo.png" alt="DroidTray logo" width="120" />
 
 # DroidTray
 
